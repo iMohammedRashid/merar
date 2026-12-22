@@ -4,3 +4,4 @@ window.MERAR_CONFIG = {
   SUPABASE_URL: 'https://raiqpektxkfuaehedxtn.supabase.co',
   SUPABASE_KEY: 'sb_publishable_-tTh-75lxy39vwxaJkT20w_WBB2JWWJ',
 };
+window.MERAR_XLSX_URL = 'xlsx.full.min.js';

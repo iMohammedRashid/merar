@@ -8,13 +8,13 @@
   M.punchStats = (rows, shiftCfg) => {
     const out = [];
     for (const [date, r] of Object.entries(rows || {}).sort((a, b) => b[0].localeCompare(a[0]))) {
-      if (r.code !== 'P' || !r.in) { out.push({ date, ...r }); continue; }
+      if (r.code !== 'P' || !r.in) { out.push({ date, ...r, ot: r.ot ? Math.round(r.ot * 60) : 0 }); continue; }
       const from = mins(shiftCfg.from), to = mins(shiftCfg.to), i = mins(r.in), o = mins(r.out);
       let late = i - from; if (late < -720) late += 1440; if (late > 720) late -= 1440;
       let worked = o != null ? o - i : null; if (worked != null && worked < 0) worked += 1440;
       let len = to - from; if (len <= 0) len += 1440;
       let early = o != null ? to - o : 0; if (early < -720) early += 1440; if (early > 720) early -= 1440;
-      out.push({ date, ...r, late: Math.max(0, late), early: Math.max(0, early), worked, ot: worked != null ? Math.max(0, worked - len) : 0 });
+      out.push({ date, ...r, late: Math.max(0, late), early: Math.max(0, early), worked, ot: Math.max(worked != null ? Math.max(0, worked - len) : 0, r.ot ? Math.round(r.ot * 60) : 0) });
     }
     return out;
   };

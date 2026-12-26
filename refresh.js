@@ -78,17 +78,43 @@
     const sp = top.querySelector('.sp');
     if (sp) sp.after(b); else top.prepend(b);
   };
-  // trial only: role + store switcher always visible under the top bar
+  // role + store switcher: always in the trial; for the real manager it is a view-only "view as"
+  // (what the database allows is still decided by the real account, never by this switch)
+  const afterLogin = M.afterLogin;
+  M.afterLogin = async (...a) => {
+    const r = await afterLogin(...a);
+    const me = st().me;
+    if (!M.D.trial && !st().viewing) st().mgrMe = me && me.role === 'mgr' ? { ...me } : null;
+    return r;
+  };
+  const logout = M.act.logout;
+  M.act.logout = async (...a) => { st().viewing = false; st().mgrMe = null; return logout(...a); };
+  M.act.viewRole = (el) => {
+    const S2 = st(), base = S2.mgrMe; if (!base) return;
+    const role = el.dataset.role, store = S2.store || ((M.storesList || [])[0] || {}).code || null;
+    if (role === 'mgr') { S2.me = { ...base }; S2.viewing = false; }
+    else if (store) { S2.me = { ...base, role, store, store_name: store, shift: role === 'tl' ? (S2.viewShift || 'Early') : null }; S2.viewing = true; S2.store = store; }
+    location.hash = ''; M.render();
+  };
   const trialBar = () => {
-    const D = M.D; if (!D || !D.trial || !st().me) return;
+    const D = M.D, S2 = st(); if (!S2.me) return;
+    const real = !D.trial && S2.mgrMe;
+    if (!D.trial && !real) return;
     const pg = document.getElementById('page'); if (!pg || document.querySelector('.tbar')) return;
-    const me = st().me, stores = (window.MerarSeed && window.MerarSeed.TRIAL) || [];
-    const cur = st().store || me.store || stores[0];
+    const me = S2.me;
+    const stores = D.trial ? ((window.MerarSeed && window.MerarSeed.TRIAL) || []) : (M.storesList || []).map((x) => x.code);
+    if (!stores.length) return;
+    const cur = S2.store || me.store || stores[0];
+    const act = D.trial ? 'trialRole' : 'viewRole';
     const r = [['mgr', L('مدير', 'Manager')], ['sup', L('مشرف', 'Supervisor')], ['tl', L('قائد فريق', 'Team leader')]];
     const bar = document.createElement('div'); bar.className = 'tbar';
-    bar.innerHTML = `<span class="tb-l">${L('تجربة', 'Trial')}</span><div class="tb-r">${r.map(([k, n]) => `<button class="${me.role === k ? 'on' : ''}" data-act="trialRole" data-role="${k}">${n}</button>`).join('')}</div>
+    bar.innerHTML = `<span class="tb-l">${D.trial ? L('تجربة', 'Trial') : L('عرض كـ', 'View as')}</span><div class="tb-r">${r.map(([k, n]) => `<button class="${me.role === k ? 'on' : ''}" data-act="${act}" data-role="${k}">${n}</button>`).join('')}</div>
       <select class="tb-s ltr" aria-label="${L('الستور', 'Store')}">${stores.map((c) => `<option ${c === cur ? 'selected' : ''}>${c}</option>`).join('')}</select>`;
-    bar.querySelector('select').addEventListener('change', (e) => { const v = e.target.value; st().store = v; if (me.role === 'mgr') { M.render(); } else { M.D.trialAs(v, me.role); M.afterLogin(); } });
+    bar.querySelector('select').addEventListener('change', (e) => {
+      const v = e.target.value; S2.store = v;
+      if (D.trial) { if (me.role === 'mgr') M.render(); else { D.trialAs(v, me.role); M.afterLogin(); } }
+      else if (me.role === 'mgr') M.render(); else { S2.me = { ...S2.mgrMe, role: me.role, store: v, store_name: v, shift: me.shift }; M.render(); }
+    });
     pg.parentNode.insertBefore(bar, pg);
   };
   if (root) { new MutationObserver(trialBar).observe(root, { childList: true, subtree: true }); }

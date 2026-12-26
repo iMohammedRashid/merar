@@ -95,18 +95,22 @@
   }
 
   // ---------------- Demo backend (device only) ----------------
+  const TRIAL = LS.getItem('merar.trial') === '1' || /[?&]trial=1/.test(location.search);
+  if (TRIAL) LS.setItem('merar.trial', '1');
   class Demo extends Base {
     constructor() {
-      super('merar.demo');
+      const K = TRIAL ? 'merar.trial' : 'merar.demo';
+      super(K);
+      this.K = K; this.trial = TRIAL;
       this.mode = 'demo';
-      this.db = jget('merar.demo.db', null);
-      if (!this.db) { this.db = window.MerarSeed ? window.MerarSeed.accounts() : { stores: [], members: [] }; jset('merar.demo.db', this.db); }
+      this.db = jget(K + '.db', null);
+      if (!this.db) { this.db = window.MerarSeed ? (TRIAL ? window.MerarSeed.trialAccounts() : window.MerarSeed.accounts()) : { stores: [], members: [] }; jset(K + '.db', this.db); }
       if (!Object.keys(this.docs).length && window.MerarSeed) { this.docs = window.MerarSeed.docs(this.db); this.save(); }
-      const sess = jget('merar.demo.session', null);
+      const sess = jget(this.K + '.session', null);
       this.me = sess ? this.meFor(sess) : null;
       this.status = 'local';
     }
-    saveDb() { jset('merar.demo.db', this.db); }
+    saveDb() { jset(this.K + '.db', this.db); }
     meFor(emp) {
       const m = this.db.members.find((x) => x.emp_id === emp && x.active);
       if (!m) return null;
@@ -132,11 +136,11 @@
         this.saveDb(); throw new Error('bad_login');
       }
       m.fails = 0; m.locked_until = null; m.last_seen = new Date().toISOString(); this.saveDb();
-      jset('merar.demo.session', m.emp_id);
+      jset(this.K + '.session', m.emp_id);
       this.me = this.meFor(m.emp_id);
       return this.me;
     }
-    async logout() { LS.removeItem('merar.demo.session'); this.me = null; }
+    async logout() { LS.removeItem(this.K + '.session'); this.me = null; }
     async put(store, kind, id, patch, opts = {}) {
       if (!canWrite(this.me, store, kind, id)) throw new Error('denied');
       this.applyLocal(store, kind, id, patch, opts.deleted);
@@ -207,7 +211,17 @@
       this.saveDb(); this.emit({});
     }
     async sync() { this.emit({}); }
-    resetDemo() { ['merar.demo.db', 'merar.demo.docs', 'merar.demo.feed', 'merar.demo.session'].forEach((k) => LS.removeItem(k)); }
+    resetDemo() { ['.db', '.docs', '.feed', '.session'].forEach((k) => LS.removeItem(this.K + k)); }
+    // trial only: open a made-up store as a role, or switch role. Never touches the cloud.
+    trialAs(store, role) {
+      if (!this.trial) throw new Error('bad_login');
+      const m = role === 'mgr' ? this.db.members.find((x) => x.role === 'mgr')
+        : this.db.members.find((x) => x.store === store && x.role === role);
+      if (!m) throw new Error('bad_login');
+      jset(this.K + '.session', m.emp_id);
+      this.me = this.meFor(m.emp_id); this.emit({});
+      return this.me;
+    }
   }
 
   // ---------------- Supabase backend ----------------
@@ -375,6 +389,6 @@
   }
 
   const cfg = window.MERAR_CONFIG || {};
-  const useCloud = cfg.SUPABASE_URL && cfg.SUPABASE_KEY && window.supabase && !/demo=1/.test(location.search);
+  const useCloud = cfg.SUPABASE_URL && cfg.SUPABASE_KEY && window.supabase && !/demo=1/.test(location.search) && !TRIAL;
   window.MerarData = { merge, canRead, canWrite, TL_KINDS, db: useCloud ? new Cloud(cfg) : new Demo() };
 })();

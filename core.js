@@ -242,11 +242,15 @@
   M.refresh = () => { if (rq) return; rq = requestAnimationFrame(() => { rq = null; if (!document.querySelector('.ov') && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.getElementById('page')?.contains(document.activeElement))) M.render(); else M.pendingRender = true; }); };
 
   // ---------- login ----------
+  const trialBox = () => D.trial ? `<div class="hint trial"><b>${L('نسخة تجريبية', 'Trial version')}</b> · ${L('اكتب اسم الستور وادخل مباشرة. البيانات وهمية.', 'Type a store name to open it. Made-up data.')}
+      <div class="row" style="margin-top:8px"><input id="tstore" class="ltr" placeholder="QRA1" autocapitalize="characters" style="flex:1"><button type="button" class="btn pri sm" data-act="trialGo">${L('فتح', 'Open')}</button></div>
+      <p class="err" id="terr" hidden></p></div>`
+    : (window.MerarSeed ? `<div class="row" style="justify-content:center"><button type="button" class="btn ghost sm" data-act="trialOn">${L('جرّب النسخة التجريبية باسم الستور', 'Try the trial by store name')}</button></div>` : '');
   M.loginScreen = async () => {
     const root = document.getElementById('root');
     let setup = false;
     try { setup = await D.needsSetup(); } catch (e) { console.warn(e); }
-    const demoHint = D.mode === 'demo' ? `<div class="hint"><b>${L('وضع التجربة', 'Demo mode')}</b> · ${L('البيانات وهمية وتنحفظ على هالجهاز بس.', 'Made-up data, saved on this device only.')}<br>
+    const demoHint = D.mode === 'demo' && !D.trial ? `<div class="hint"><b>${L('وضع التجربة', 'Demo mode')}</b> · ${L('البيانات وهمية وتنحفظ على هالجهاز بس.', 'Made-up data, saved on this device only.')}<br>
       ${L('مدير', 'Manager')}: <span class="ltr">9000 / 1234</span> · ${L('مشرف', 'Supervisor')}: <span class="ltr">100 / 1111</span> · ${L('قائد', 'Leader')}: <span class="ltr">101 / 1111</span></div>` : '';
     root.innerHTML = `<div class="login"><form class="box" id="lf" autocomplete="on">
       <div class="lg">${M.logo()}<div><b>${L('مرر', 'Merar')}</b><span class="muted small">${L('تشغيل الستورات في مكان واحد', 'Store operations in one place')}</span></div></div>
@@ -257,6 +261,7 @@
       <p class="err" id="lerr" hidden></p>
       <button class="btn pri" style="padding:11px">${setup ? L('إنشاء ودخول', 'Create & sign in') : L('دخول', 'Sign in')}</button>
       ${demoHint}
+      ${trialBox()}
       <div class="row" style="justify-content:space-between"><button type="button" class="btn ghost sm" data-act="lang">${S.lang === 'en' ? 'العربية' : 'English'}</button><span class="muted small">v1.0.0</span></div>
     </form></div>`;
     root.querySelector('#lf').addEventListener('submit', async (e) => {
@@ -310,9 +315,26 @@
       <button data-act="lang">${M.icon('lang')}${S.lang === 'en' ? 'العربية' : 'English'}</button>
       <button data-act="theme">${M.icon(S.theme === 'dark' ? 'sun' : 'moon')}${S.theme === 'dark' ? L('الوضع الفاتح', 'Light mode') : L('الوضع الداكن', 'Dark mode')}</button>
       <a href="#guide">${M.icon('guide')}${L('الدليل', 'Guide')}</a>
+      ${D.trial ? `<div class="who"><small>${L('بدّل الشاشة (تجربة)', 'Switch screen (trial)')}</small></div>
+        <button data-act="trialRole" data-role="mgr">${M.icon('users')}${L('مدير', 'Manager')}${me.role === 'mgr' ? ' ✓' : ''}</button>
+        <button data-act="trialRole" data-role="sup">${M.icon('store')}${L('مشرف', 'Supervisor')}${me.role === 'sup' ? ' ✓' : ''}</button>
+        <button data-act="trialRole" data-role="tl">${M.icon('users')}${L('قائد فريق', 'Team leader')}${me.role === 'tl' ? ' ✓' : ''}</button>
+        <button data-act="trialOff">${M.icon('out')}${L('خروج من التجربة', 'Leave trial')}</button>` : ''}
       ${D.mode === 'demo' ? `<button data-act="resetDemo">${M.icon('x')}${L('إعادة بيانات التجربة', 'Reset demo data')}</button>` : ''}
       <button data-act="logout">${M.icon('out')}${L('تسجيل الخروج', 'Sign out')}</button>`);
   };
+  A.trialOn = () => { localStorage.setItem('merar.trial', '1'); location.reload(); };
+  A.trialOff = () => { localStorage.removeItem('merar.trial'); history.replaceState(null, '', location.pathname); location.reload(); };
+  A.trialGo = () => {
+    const v = (document.getElementById('tstore').value || '').trim().toUpperCase(), err = document.getElementById('terr');
+    if (!window.MerarSeed.TRIAL.includes(v)) { err.textContent = L('ما لقيت هالستور. جرب: ', 'Unknown store. Try: ') + window.MerarSeed.TRIAL.join(' · '); err.hidden = false; return; }
+    S.store = v; S.me = D.trialAs(v, 'sup'); M.afterLogin();
+  };
+  A.trialRole = (el) => {
+    const role = el.dataset.role, store = S.store || (S.me && S.me.store) || window.MerarSeed.TRIAL[0];
+    S.me = D.trialAs(store, role); S.store = role === 'mgr' ? S.store : store; location.hash = ''; M.afterLogin();
+  };
+  A.trialStore = (el) => { S.store = el.dataset.st; S.me = D.trialAs(S.store, S.me.role === 'mgr' ? 'sup' : S.me.role); M.afterLogin(); };
   A.theme = () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('merar.theme', S.theme); M.render(); };
   A.logout = async () => { await D.logout(); S.me = null; S.store = null; localStorage.removeItem('merar.store'); history.replaceState(null, '', location.pathname + location.search); M.render(); };
   A.resetDemo = () => { D.resetDemo(); location.reload(); };

@@ -40,7 +40,8 @@
     const put = (store, kind, id, data, by) => { out[`${store}|${kind}|${id}`] = { data, deleted: false, updated_at: now, updated_by: by || 'seed' }; };
     const ws = weekStart(today);
     const wk = iso(ws);
-    db.stores.forEach((st, si) => {
+    db.stores.forEach((st, si0) => {
+      const si = si0 % 3;
       const S = st.code;
       const quality = [0.96, 0.9, 0.8][si];
       put(S, 'cfg', 'shifts', {
@@ -120,5 +121,16 @@
     });
     return out;
   }
-  window.MerarSeed = { accounts, docs };
+  // Trial version: one made-up store per real store name. Nothing here comes from real records.
+  const TRIAL = ['QJA8', 'QRA1', 'QRA4', 'QRA5', 'QRA9', 'QRB5', 'QRB6', 'QRB7', 'QRC7', 'QRC8'];
+  function trialAccounts() {
+    const stores = TRIAL.map((code) => ({ code, name: code, city: 'Riyadh', active: true }));
+    const members = [{ emp_id: 'T-MGR', name: 'مدير التجربة', role: 'mgr', store: null, shift: null, active: true, code: '0000', fails: 0 }];
+    TRIAL.forEach((c, i) => {
+      members.push({ emp_id: `${c}-SUP`, name: `Sup ${c}`, role: 'sup', store: c, shift: null, active: true, code: '0000', fails: 0 });
+      ['Early', 'Late', 'Night'].forEach((sh) => members.push({ emp_id: `${c}-TL-${sh[0]}`, name: `TL ${c} ${sh}`, role: 'tl', store: c, shift: sh, active: true, code: '0000', fails: 0 }));
+    });
+    return { stores, members };
+  }
+  window.MerarSeed = { accounts, docs, trialAccounts, TRIAL };
 })();

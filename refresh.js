@@ -64,6 +64,7 @@
     draw(); inp.focus();
   };
   addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); M.palette(); } });
+  if (M.icon) { /* ensure a search glyph exists */ }
 
   // inject the search button into the top bar after every render
   const root = document.getElementById('root');
@@ -77,5 +78,19 @@
     const sp = top.querySelector('.sp');
     if (sp) sp.after(b); else top.prepend(b);
   };
+  // trial only: role + store switcher always visible under the top bar
+  const trialBar = () => {
+    const D = M.D; if (!D || !D.trial || !st().me) return;
+    const pg = document.getElementById('page'); if (!pg || document.querySelector('.tbar')) return;
+    const me = st().me, stores = (window.MerarSeed && window.MerarSeed.TRIAL) || [];
+    const cur = st().store || me.store || stores[0];
+    const r = [['mgr', L('مدير', 'Manager')], ['sup', L('مشرف', 'Supervisor')], ['tl', L('قائد فريق', 'Team leader')]];
+    const bar = document.createElement('div'); bar.className = 'tbar';
+    bar.innerHTML = `<span class="tb-l">${L('تجربة', 'Trial')}</span><div class="tb-r">${r.map(([k, n]) => `<button class="${me.role === k ? 'on' : ''}" data-act="trialRole" data-role="${k}">${n}</button>`).join('')}</div>
+      <select class="tb-s ltr" aria-label="${L('الستور', 'Store')}">${stores.map((c) => `<option ${c === cur ? 'selected' : ''}>${c}</option>`).join('')}</select>`;
+    bar.querySelector('select').addEventListener('change', (e) => { const v = e.target.value; st().store = v; if (me.role === 'mgr') { M.render(); } else { M.D.trialAs(v, me.role); M.afterLogin(); } });
+    pg.parentNode.insertBefore(bar, pg);
+  };
+  if (root) { new MutationObserver(trialBar).observe(root, { childList: true, subtree: true }); }
   if (root) { new MutationObserver(inject).observe(root, { childList: true, subtree: true }); inject(); }
 })();

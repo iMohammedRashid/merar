@@ -315,6 +315,7 @@
       <button data-act="lang">${M.icon('lang')}${S.lang === 'en' ? 'العربية' : 'English'}</button>
       <button data-act="theme">${M.icon(S.theme === 'dark' ? 'sun' : 'moon')}${S.theme === 'dark' ? L('الوضع الفاتح', 'Light mode') : L('الوضع الداكن', 'Dark mode')}</button>
       <a href="#guide">${M.icon('guide')}${L('الدليل', 'Guide')}</a>
+      ${D.mode === 'cloud' && ((S.mgrMe || me).role === 'mgr') ? `<button data-act="linkKey">${M.icon('key')}${L('الرابط الخاص للفروع', 'Private branch link')}</button>` : ''}
       ${D.trial ? `<div class="who"><small>${L('بدّل الشاشة (تجربة)', 'Switch screen (trial)')}</small></div>
         <button data-act="trialRole" data-role="mgr">${M.icon('users')}${L('مدير', 'Manager')}${me.role === 'mgr' ? ' ✓' : ''}</button>
         <button data-act="trialRole" data-role="sup">${M.icon('store')}${L('مشرف', 'Supervisor')}${me.role === 'sup' ? ' ✓' : ''}</button>

@@ -249,6 +249,13 @@
       if (r.error) throw r.error;
       return r.data.session;
     }
+    hasKey() { return !!LS.getItem('merar.key'); }
+    async keyLogin(store) {
+      await this.ensureSession();
+      try { const me = await this.rpc('merar_key_login', { p_key: LS.getItem('merar.key') || '', p_store: store }); this.setMe(me); this.sync(); this.subscribe(); return me; }
+      catch (e) { if (/bad_key/.test(e.message)) LS.removeItem('merar.key'); throw e; }
+    }
+    async newKey() { const k = await this.rpc('merar_new_key'); LS.removeItem('merar.key'); return k; }
     async rpc(fn, args) {
       const { data, error } = await this.sb.rpc(fn, args || {});
       if (error) throw new Error(error.message || String(error));
@@ -259,7 +266,12 @@
       if (!navigator.onLine) { this.setStatus('offline'); return this.me; }
       try {
         await this.ensureSession();
-        const me = await this.rpc('merar_me');
+        let me = await this.rpc('merar_me');
+        const key = LS.getItem('merar.key'), br = LS.getItem('merar.branch');
+        if (!me && key && br) {
+          try { me = await this.rpc('merar_key_login', { p_key: key, p_store: br }); }
+          catch (e) { if (/bad_key/.test(e.message)) LS.removeItem('merar.key'); else if (/no_store/.test(e.message)) LS.removeItem('merar.branch'); else throw e; }
+        }
         this.setMe(me);
         if (me) { this.rpc('merar_touch').catch(() => {}); this.sync(); this.subscribe(); }
       } catch (e) {
@@ -388,6 +400,8 @@
     async updateMember(emp, { name, shift, store }) { await this.rpc('merar_update_member', { p_emp: emp, p_name: name || '', p_shift: shift || '', p_store: store || '' }); this.emit({}); }
   }
 
+  // private management link: https://site/#k=KEY. The key goes to this device's storage and out of the address bar.
+  { const m = /[#&]k=([0-9a-f]{32,})/i.exec(location.hash); if (m) { LS.setItem('merar.key', m[1]); history.replaceState(null, '', location.pathname + location.search); } }
   const cfg = window.MERAR_CONFIG || {};
   const useCloud = cfg.SUPABASE_URL && cfg.SUPABASE_KEY && window.supabase && !/demo=1/.test(location.search) && !TRIAL;
   window.MerarData = { merge, canRead, canWrite, TL_KINDS, db: useCloud ? new Cloud(cfg) : new Demo() };

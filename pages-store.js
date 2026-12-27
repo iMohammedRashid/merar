@@ -105,7 +105,7 @@
     const c = M.shiftsCfg(st);
     const meters = M.SHIFTS.map((s) => { const n = M.shiftCount(s, today, st), min = +c[s].min || 0; return `<div style="display:grid;grid-template-columns:80px minmax(0,1fr) 64px;gap:10px;align-items:center"><span class="pill sh-${s}">${M.shiftName(s)}</span><div class="meter"><i style="width:${Math.min(100, min ? (n / min) * 100 : 100)}%;background:${n < min ? 'var(--bad)' : `var(--sh-${s[0].toLowerCase()})`}"></i></div><b class="num" style="color:${n < min ? 'var(--bad)' : ''}">${n}/${min}</b></div>`; }).join('');
     return `<section class="hero"><div><h1>${L('أهلًا', 'Hi')} ${bdi(S.me.name.split(' ')[0])}</h1><p>${esc(M.storeName(st))} · ${M.fmt(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-      <div class="hs"><div><b>${ds.present}</b><small>${L('حاضر', 'Present')}</small></div><div><b>${ds.absent}</b><small>${L('غياب', 'Absent')}</small></div><div><b>${below.length}</b><small>${L('تحت الحد الأدنى', 'Below min')}</small></div><div><b>${openReq}</b><small>${L('طلبات مفتوحة', 'Open requests')}</small></div></div></section>
+      <div class="hs"><div><b>${ds.present}</b><small>${L('حاضر', 'Present')}</small></div><div><b>${ds.absent}</b><small>${L('غياب', 'Absent')}</small></div><div><b>${below.length}</b><small>${L('تحت الحد الأدنى', 'Below min')}</small></div></div></section>
       <div class="grid g2">
         <div class="card"><div class="card-h"><h2>${L('المطلوب الحين', 'Needs attention now')}</h2></div>${alertHtml(M.alerts(st))}</div>
         <div class="grid" style="align-content:start">

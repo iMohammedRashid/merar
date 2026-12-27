@@ -182,6 +182,14 @@
   P.hq = () => {
     const stores = (M.storesList || []).filter((s) => s.active !== false);
     if (!stores.length) return `<div class="ph"><div><h1>${L('لوحة المدير', 'HQ')}</h1></div></div><div class="card">${M.empty(L('ما فيه ستورات بعد. أضف أول ستور من الحسابات.', 'No stores yet. Add your first store in Accounts.'))}<div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" data-act="storeAdd">${M.icon('plus')} ${L('ستور جديد', 'New store')}</button></div></div>`;
+    const staleNote = (code) => {
+      const rows = ((D.get(code, 'att', 'sheet') || {}).rows) || {};
+      let last = '';
+      Object.values(rows).forEach((r) => Object.entries(r).forEach(([d, c]) => { if (c && c.code && d > last) last = d; }));
+      if (!last) return `<small style="color:var(--warn);font-weight:600">${L('معلومات غير محدثة', 'Not updated')}</small>`;
+      const age = Math.round((new Date(M.today()) - new Date(last)) / 864e5);
+      return age > 2 ? `<small style="color:var(--warn);font-weight:600">${L('معلومات غير محدثة · آخر حضور', 'Not updated · last attendance')} ${M.fmt(last)}</small>` : `<small class="muted">${L('آخر حضور', 'Last attendance')} ${M.fmt(last)}</small>`;
+    };
     const H = stores.map((s) => ({ s, h: M.health(s.code) }));
     const avg = (k) => { const v = H.map((x) => x.h[k]).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : '—'; };
     const openAll = H.reduce((a, x) => a + x.h.open, 0);
@@ -198,7 +206,7 @@
     const f = (v) => (v == null ? '—' : Math.round(v) + '%');
     return `<section class="hero"><div><h1>${L('لوحة المدير', 'HQ dashboard')}</h1><p>${L('كل الستورات بنظرة وحدة', 'Every store at a glance')} · ${M.fmt(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
       <div class="hs" style="grid-template-columns:repeat(5,auto)"><div><b>${stores.length}</b><small>${L('ستورات', 'Stores')}</small></div><div><b>${avg('att')}%</b><small>${L('الحضور', 'Attendance')}</small></div><div><b>${avg('miz')}%</b><small>${L('إنجاز ميزان', 'Mizan on time')}</small></div><div><b>${avg('aud')}</b><small>${L('متوسط الأوديت', 'Avg audit')}</small></div><div><b>${openAll}</b><small>${L('مشاكل مفتوحة', 'Open issues')}</small></div></div></section>
-      <div class="grid g3">${H.sort((a, b) => (a.h.score ?? 0) - (b.h.score ?? 0)).map(({ s, h }) => `<button class="sc" data-act="hqStore" data-st="${esc(s.code)}"><div style="display:flex;flex-direction:column;align-items:center;gap:4px">${M.ring(h.score)}</div><div class="b"><b>${esc(s.name)}</b><small class="ltr" style="text-align:start">${esc(s.code)}</small><small>${L('حضور', 'Att.')} ${f(h.att)} · ${L('ميزان', 'Mizan')} ${f(h.miz)} · ${L('أوديت', 'Audit')} ${h.aud ?? '—'} · ${L('مشاكل', 'Issues')} ${h.open}</small></div></button>`).join('')}</div>
+      <div class="grid g3">${H.sort((a, b) => (a.h.score ?? 0) - (b.h.score ?? 0)).map(({ s, h }) => `<button class="sc" data-act="hqStore" data-st="${esc(s.code)}"><div style="display:flex;flex-direction:column;align-items:center;gap:4px">${M.ring(h.score)}</div><div class="b"><b>${esc(s.name)}</b><small class="ltr" style="text-align:start">${esc(s.code)}</small><small>${L('حضور', 'Att.')} ${f(h.att)} · ${L('ميزان', 'Mizan')} ${f(h.miz)} · ${L('أوديت', 'Audit')} ${h.aud ?? '—'} · ${L('مشاكل', 'Issues')} ${h.open}</small>${staleNote(s.code)}</div></button>`).join('')}</div>
       <p class="muted small" style="margin:-6px 0 0">${L('حلقة الصحة من 100: الحضور 35% · إنجاز ميزان في وقته 25% · الأوديت 20% · المشاكل 20%. أخضر 85 وفوق، أصفر 70 لين 84، أحمر تحت 70.', 'Health ring out of 100: attendance 35% · Mizan on time 25% · audit 20% · issues 20%. Green 85+, amber 70–84, red under 70.')}</p>
       <div class="card"><div class="card-h"><h2>${L('خريطة الحضور آخر 14 يوم', 'Attendance heatmap, last 14 days')}</h2></div><div style="overflow-x:auto">${heat}</div></div>
       <div class="card"><div class="card-h"><h2>${L('جدول مقارنة', 'Comparison')}</h2></div><div class="scroll"><table><tr><th>${L('الستور', 'Store')}</th><th>${L('الصحة', 'Health')}</th><th>${L('الحضور', 'Attendance')}</th><th>${L('ميزان', 'Mizan')}</th><th>${L('الأوديت', 'Audit')}</th><th>${L('مشاكل مفتوحة', 'Open issues')}</th><th>${L('طلبات مفتوحة', 'Open requests')}</th></tr>${H.map(({ s, h }) => `<tr><td><button class="btn ghost sm" data-act="hqStore" data-st="${esc(s.code)}">${esc(s.name)}</button></td><td><b style="color:${h.score >= 85 ? 'var(--ok)' : h.score >= 70 ? 'var(--warn)' : 'var(--bad)'}">${h.score == null ? '—' : Math.round(h.score)}</b></td><td>${f(h.att)}</td><td>${f(h.miz)}</td><td>${h.aud ?? '—'}</td><td>${h.open}</td><td>${h.openReq}</td></tr>`).join('')}</table></div></div>

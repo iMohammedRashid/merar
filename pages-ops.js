@@ -14,7 +14,7 @@
   const tempBad = (r) => (r.fridge != null && r.fridge !== '' && (+r.fridge < 0 || +r.fridge > 5)) || (r.freezer != null && r.freezer !== '' && (+r.freezer > -18 || +r.freezer < -30));
 
   P.ops = () => {
-    const tabs = [['handover', L('تسليم الوردية', 'Shift handover')], ['temp', L('الحرارة', 'Temperature')], ['incident', L('الحوادث والمشاكل', 'Incidents & issues')], ['zones', L('المناطق', 'Zones')], ['requests', L('الطلبات', 'Requests')]];
+    const tabs = [['handover', L('تسليم الوردية', 'Shift handover')], ['temp', L('الحرارة', 'Temperature')], ['incident', L('الحوادث والمشاكل', 'Incidents & issues')]];
     const t = M.tab('ops', S.me.role === 'tl' ? 'handover' : 'handover');
     return `<div class="ph"><div><h1>${L('العمليات', 'Operations')}</h1></div></div>${M.tabs('ops', tabs, t)}${({ handover, temp, incident, zones, requests }[t] || handover)()}`;
   };
@@ -27,7 +27,7 @@
     const recent = M.list('handover').sort((a, b) => (b.date + b.shift).localeCompare(a.date + a.shift)).slice(0, 8);
     return `<div class="grid g2"><div class="card"><div class="card-h"><h2>${L('تسليم الوردية', 'Shift handover')}</h2></div>
       <div class="row" style="margin-bottom:8px"><label class="f">${L('التاريخ', 'Date')}<input type="date" value="${d}" data-chg="hDate"></label><label class="f">${L('الوردية', 'Shift')}<select data-chg="hShift">${M.SHIFTS.map((s) => `<option value="${s}" ${s === shf ? 'selected' : ''}>${M.shiftName(s)}</option>`).join('')}</select></label></div>
-      <form id="hoF">${CHECKS().map((c, i) => { const v = h.checks[i + 1]; return `<div class="chk"><div><b class="small">${i + 1}. ${c}</b><input name="n${i + 1}" placeholder="${L('ملاحظة', 'Note')}" value="${esc((h.notes || {})[i + 1] || '')}" style="width:100%;margin-top:4px;font-size:12px;padding:5px 8px" ${canEdit ? '' : 'disabled'}></div><div class="seg" data-k="${i + 1}"><button type="button" class="ok" data-v="ok" aria-pressed="${v === 'ok'}">${L('سليم', 'OK')}</button><button type="button" class="bad" data-v="bad" aria-pressed="${v === 'bad'}">${L('فيه ملاحظة', 'Issue')}</button></div></div>`; }).join('')}
+      <form id="hoF">${CHECKS().map((c, i) => { const v = h.checks[i + 1] ?? (canEdit ? 'ok' : undefined); return `<div class="chk"><div><b class="small">${i + 1}. ${c}</b><input name="n${i + 1}" placeholder="${L('ملاحظة', 'Note')}" value="${esc((h.notes || {})[i + 1] || '')}" style="width:100%;margin-top:4px;font-size:12px;padding:5px 8px" ${canEdit ? '' : 'disabled'}></div><div class="seg" data-k="${i + 1}"><button type="button" class="ok" data-v="ok" aria-pressed="${v === 'ok'}">${L('سليم', 'OK')}</button><button type="button" class="bad" data-v="bad" aria-pressed="${v === 'bad'}">${L('فيه ملاحظة', 'Issue')}</button></div></div>`; }).join('')}
       <h3 style="margin-top:12px">${L('الأرقام', 'Numbers')}</h3>
       <div class="row">${[['orders', L('الطلبات', 'Orders')], ['short', 'Short'], ['skip', 'Skip'], ['tickets', L('التذاكر المفتوحة', 'Open tickets')], ['pendingRecv', L('الاستلام المعلّق', 'Pending receiving')]].map(([k, n]) => `<label class="f" style="flex:1 1 90px">${n}<input type="number" min="0" name="${k}" value="${h[k] ?? ''}" ${canEdit ? '' : 'disabled'}></label>`).join('')}</div>
       <label class="f" style="margin-top:8px">${L('ملاحظات للوردية الجاية', 'Notes for the next shift')}<textarea name="note" ${canEdit ? '' : 'disabled'}>${esc(h.note || '')}</textarea></label>
@@ -57,8 +57,9 @@
     const d = S.tab.tDate || M.today();
     const list = M.list('temp').filter((r) => r.date >= M.addDays(d, -6) && r.date <= d).sort((a, b) => (b.date + b.shift + b.slot).localeCompare(a.date + a.shift + a.slot));
     const shf = S.me.role === 'tl' ? S.me.shift : M.currentShift();
+    const nextSlot = list.filter((r) => r.date === M.today() && r.shift === shf).length ? 2 : 1;
     return `<div class="grid g2">${canEdit ? `<div class="card"><div class="card-h"><h2>${L('تسجيل قراءة', 'Record a reading')}</h2></div><form id="tF">
-      <div class="row"><label class="f">${L('التاريخ', 'Date')}<input type="date" name="date" value="${M.today()}"></label><label class="f">${L('الوردية', 'Shift')}<select name="shift">${M.SHIFTS.map((s) => `<option value="${s}" ${s === shf ? 'selected' : ''}>${M.shiftName(s)}</option>`).join('')}</select></label><label class="f">${L('القراءة', 'Reading')}<select name="slot"><option value="1">${L('الأولى', 'First')}</option><option value="2">${L('الثانية', 'Second')}</option></select></label></div>
+      <div class="row"><label class="f">${L('التاريخ', 'Date')}<input type="date" name="date" value="${M.today()}"></label><label class="f">${L('الوردية', 'Shift')}<select name="shift">${M.SHIFTS.map((s) => `<option value="${s}" ${s === shf ? 'selected' : ''}>${M.shiftName(s)}</option>`).join('')}</select></label><label class="f">${L('القراءة', 'Reading')}<select name="slot"><option value="1" ${nextSlot === 1 ? 'selected' : ''}>${L('الأولى', 'First')}</option><option value="2" ${nextSlot === 2 ? 'selected' : ''}>${L('الثانية', 'Second')}</option></select></label></div>
       <div class="row"><label class="f">${L('الثلاجة °C (0 إلى 5)', 'Fridge °C (0 to 5)')}<input type="number" step="0.1" name="fridge" inputmode="decimal"></label><label class="f">${L('الفريزر °C (‎-18 أو أبرد)', 'Freezer °C (-18 or colder)')}<input type="number" step="0.1" name="freezer" inputmode="decimal"></label></div>
       <label class="f">${L('رقم التذكرة (إذا القراءة برا النطاق)', 'Ticket no. (if out of range)')}<input name="ticket" class="ltr"></label>
       <div class="row" style="margin-top:10px"><button type="button" class="btn pri" data-act="tSave">${M.icon('temp')} ${L('حفظ القراءة', 'Save reading')}</button></div></form>
@@ -233,7 +234,7 @@
     const w = M.get('mzw', id) || { tasks: {} };
     const r = M.get('mzt', id) || {};
     const t = M.tab('mz', isTl ? 'tasks' : 'plan');
-    const tabs = isTl ? [['tasks', L('مهامي', 'My tasks')], ['report', L('تقرير الخميس', 'Thursday report')], ['rating', L('تقييمي', 'My rating')], ['req', L('الطلبات', 'Requests')]]
+    const tabs = isTl ? [['tasks', L('مهامي', 'My tasks')], ['report', L('تقرير الخميس', 'Thursday report')], ['rating', L('تقييمي', 'My rating')]]
       : [['plan', L('خطة الأسبوع', 'Week plan')], ['report', L('تقارير القادة', 'Leader reports')], ['rating', L('تقييم السبت', 'Saturday rating')]];
     const head = `<div class="ph"><div><h1>${isTl ? L('مهامي', 'My tasks') : L('ميزان', 'Mizan')}</h1><p class="sub">${L('الأحد توزيع · كل يوم متابعة · الخميس تقرير · السبت تقييم', 'Sun plan · daily follow-up · Thu report · Sat rating')}</p></div>
       <div class="row">${isTl ? `<span class="pill sh-${shf}">${M.shiftName(shf)}</span>` : M.SHIFTS.map((s) => `<button class="chip" data-act="tab" data-key="mShift" data-v="${s}" aria-pressed="${s === shf}">${M.shiftName(s)}</button>`).join('')}

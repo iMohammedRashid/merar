@@ -110,10 +110,24 @@
         <div class="card"><div class="card-h"><h2>${L('المطلوب الحين', 'Needs attention now')}</h2></div>${alertHtml(M.alerts(st))}</div>
         <div class="grid" style="align-content:start">
           <div class="card"><div class="card-h"><h2>${L('ورديات اليوم', "Today's shifts")}</h2><span class="grow muted small">${L('حاضر / الحد الأدنى', 'present / min')}</span></div><div class="list" style="gap:12px">${meters}</div></div>
+          ${todayNames(st, today)}
           ${attCard()}
         </div>
       </div>`;
   };
+
+  // ---------- today by names: absent, off today, off tomorrow, leaders per shift ----------
+  function todayNames(st, today) {
+    const R = M.roster(st), tom = M.addDays(today, 1);
+    const tag = (e) => (e.role === 'tl' ? ' <span class="pill" style="background:var(--gold);color:#3a2700;font-weight:700">TL</span>' : e.role === 'sl' ? ' <span class="pill" style="background:#e3ddf7;color:#3b2a86;font-weight:700">SL</span>' : '');
+    const chip = (e, cls) => `<span class="pill ${cls || ''}">${bdi(e.name)}${tag(e)}</span>`;
+    const abs = R.filter((e) => M.attOf(e, today, st).c === 'A');
+    const offT = R.filter((e) => { const c = M.attOf(e, today, st).c; return c === 'OFF' || c === 'V'; });
+    const offN = R.filter((e) => ['OFF', 'V'].includes(M.attOf(e, tom, st).c));
+    const row = (title, list, cls) => `<div><small class="muted">${title} · ${list.length}</small><div class="chips" style="margin-top:4px">${list.length ? list.map((e) => chip(e, cls)).join('') : '<span class="muted small">—</span>'}</div></div>`;
+    const leads = M.SHIFTS.map((x) => { const l = R.filter((e) => e.shift === x && e.role === 'tl'); const here = l.filter((e) => ['P', 'MV'].includes(M.attOf(e, today, st).c)); return `<div class="row" style="gap:8px;align-items:center"><span class="pill sh-${x}">${M.shiftName(x)}</span><span class="small">${l.length ? l.map((e) => `${bdi(e.name)}${M.attOf(e, today, st).c === 'P' ? '' : ' <small class="muted">(' + L('مو حاضر', 'not in') + ')</small>'}`).join('، ') : '—'}</span></div>`; }).join('');
+    return `<div class="card"><div class="card-h"><h2>${L('اليوم بالأسماء', 'Today by name')}</h2></div><div class="list" style="gap:12px">${row(L('غايبين', 'Absent'), abs, 'bad')}${row(L('أوف اليوم', 'Off today'), offT)}${row(L('أوف بكرة', 'Off tomorrow'), offN)}<div><small class="muted">${L('قادة الفريق', 'Team leaders')}</small><div class="list" style="gap:6px;margin-top:4px">${leads}</div></div></div></div>`;
+  }
 
   // ---------- attendance file ----------
   function attCard() {

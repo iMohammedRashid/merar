@@ -29,7 +29,7 @@
     const draw = () => {
       const [id, t, d] = steps[i];
       ov.innerHTML = `<div role="dialog" aria-modal="true" style="background:var(--surface);color:var(--fg);border-radius:18px;max-width:380px;width:100%;padding:22px;box-shadow:var(--shadow)">
-        <small class="muted">${i + 1} / ${steps.length}</small>
+        <small class="muted" dir="ltr">${i + 1} / ${steps.length}</small>
         <h2 style="margin:6px 0 8px">${t}</h2><p style="margin:0 0 18px;line-height:1.7">${d}</p>
         <div class="row" style="justify-content:space-between;gap:8px"><button class="btn" id="tkSkip">${L('تخطي', 'Skip')}</button>
         <span class="row" style="gap:8px">${i ? `<button class="btn" id="tkBack">${L('السابق', 'Back')}</button>` : ''}<button class="btn pri" id="tkNext">${i === steps.length - 1 ? L('تمام', 'Done') : L('التالي', 'Next')}</button></span></div></div>`;

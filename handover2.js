@@ -71,7 +71,7 @@
     const auto = hc(d, shf);
     const planned = h.planned ?? auto.planned, actual = h.actual ?? auto.actual;
     const eos = h.eos || {}, cm = h.cm || {}, mk = h.mk || {}, mr = h.mr || {}, ma = h.ma || {}, xk = h.xk || {}, xr = h.xr || {};
-    const row = ([k, label]) => `<div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1 1 150px">${label}${inp('e_' + k, eos[k], dis)}</label><label class="f" style="flex:2 1 160px">${L('تعليق', 'Comment')}<input name="c_${k}" value="${esc(cm[k] || '')}" ${dis}></label></div>`;
+    const row = ([k, label]) => `<div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1 1 150px">${label}${inp('e_' + k, eos[k], dis)}</label><label class="f cm${cm[k] ? ' has' : ''}" style="flex:2 1 160px">${L('تعليق', 'Comment')}<input name="c_${k}" value="${esc(cm[k] || '')}" ${dis}></label></div>`;
     const incharge = h.incharge || h.by || S.me.name;
     const head = `<div class="card"><div class="card-h"><h2>${L('تسليم الوردية', 'Shift handover')}</h2></div>
       <div class="row"><label class="f">${L('التاريخ', 'Date')}<input type="date" value="${d}" data-chg="h2Date"></label><label class="f">${L('الوردية', 'Shift')}<select data-chg="h2Shift">${M.SHIFTS.map((s) => `<option value="${s}" ${s === shf ? 'selected' : ''}>${M.shiftName(s)} · ${timeLabel(s)}</option>`).join('')}</select></label></div></div>`;
@@ -79,8 +79,8 @@
       <label class="f" style="flex:1 1 120px">Transshipment NYS${inp('s_nysT', h.nysT, dis)}</label><label class="f" style="flex:1 1 120px">Vendor NYS${inp('s_nysV', h.nysV, dis)}</label></div>
       <label class="f" style="margin-top:8px">${L('ملاحظة الحضور (مثلاً: واحد أوف)', 'Attendance note')}<input name="hcNote" value="${esc(h.hcNote || '')}" ${dis}></label>
       <p class="muted small" style="margin:6px 0 0">${L('الأعداد تتعبى من جدول الفريق. غيّرها إذا اختلفت.', 'Headcount is filled from the team schedule. Edit if different.')}</p>`;
-    const eosHtml = `<h3>Performance</h3><div class="list" style="gap:8px">${PERF.map(row).join('')}</div><h3 style="margin-top:12px">Quality</h3><div class="list" style="gap:8px">${QUAL.map(row).join('')}</div>`;
-    const packHtml = `<div class="list" style="gap:8px">${PACK.map(row).join('')}</div>`;
+    const eosHtml = `<div style="text-align:end"><button type="button" class="btn sm" data-act="h2Cm">${S.tab.h2cm ? L('إخفاء التعليقات', 'Hide comments') : L('＋ تعليقات', '+ Comments')}</button></div><h3>Performance</h3><div class="list h2l" style="gap:8px">${PERF.map(row).join('')}</div><h3 style="margin-top:12px">Quality</h3><div class="list h2l" style="gap:8px">${QUAL.map(row).join('')}</div>`;
+    const packHtml = `<div class="list h2l" style="gap:8px">${PACK.map(row).join('')}</div>`;
     const maintHtml = `<p class="muted small" style="margin:0 0 8px">${L('كل البنود «تم» من البداية. غيّر بس اللي فيه مشكلة.', 'Every item starts as Done. Change only the exceptions.')}</p><div class="list" style="gap:6px">${ITEMS.map((it, i) => `<div class="row" style="gap:6px;align-items:center">
         <span class="small" style="flex:2 1 200px">${it.sec ? `<b>${it.sec}</b> · ` : ''}${it.t}</span>
         <select name="mk_${i}" style="flex:0 0 96px" ${dis}><option value="ok">✔ Done</option><option value="bad" ${mk[i] === 'bad' ? 'selected' : ''}>${L('مشكلة', 'Issue')}</option></select>
@@ -101,20 +101,38 @@
           ${has ? `<div class="small">${L('شُحن', 'Shipped')} <b>${e.sc ?? '—'}</b> · HC <b>${o.actual ?? '—'}/${o.planned ?? '—'}</b> · NYS <b>${(o.nysT || 0) + (o.nysV || 0)}</b>${bad ? ` · <b style="color:var(--bad)">${L('ملاحظات', 'Issues')} ${bad}</b>` : ''}</div>` : ''}
         </button>`;
       }).join('')}</div></div>`;
+    const banner = canEdit && S.tab.h2wait === id && stOf(h) !== 'sent' ? `<div class="card" style="border:2px solid var(--accent)"><b>${L('انفتح Outlook ونزل الملف.', 'Outlook opened and the file downloaded.')}</b>
+      <p class="small" style="margin:6px 0 10px">${L(`الصق النص (Ctrl+V)، أرفق الملف، اختر المرسل ANow.${esc(S.store)}@salasa.co وأرسل. بعدها اضغط «أرسلته» عشان المدير والمشرف يشوفون إنه انرسل.`, `Paste the text (Ctrl+V), attach the file, pick the sender ANow.${esc(S.store)}@salasa.co and send. Then tap “I sent it” so your manager and supervisor can see it.`)}</p>
+      <div class="row" style="gap:8px"><button type="button" class="btn pri" data-act="h2Sent">${M.icon('check')} ${L('أرسلته', 'I sent it')}</button><button type="button" class="btn" data-act="h2Skip">${L('لاحقاً', 'Later')}</button></div></div>` : '';
+    const cfg = canEdit ? mailCfg() : null;
+    const settings = canEdit ? section(L('إعدادات الإيميل (مرة وحدة)', 'Email settings (once)'), `<div class="row" style="gap:10px"><label class="f" style="flex:1 1 220px">${L('إلى', 'To')}<input name="to" class="ltr" value="${esc(cfg.to)}" data-chg="h2Cfg"></label><label class="f" style="flex:1 1 220px">${L('نسخة Cc (افصل بفاصلة)', 'Cc (comma separated)')}<input name="cc" class="ltr" value="${esc(cfg.cc)}" data-chg="h2Cfg"></label></div>
+      <div class="row" style="gap:14px;flex-wrap:wrap;margin-top:8px">
+        <label class="small"><input type="checkbox" name="sg" data-chg="h2Cfg"${cfg.sg ? ' checked' : ''}> ${L('الاسم والمسمى تحت النص', 'Name and title under the text')}</label>
+        <label class="small"><input type="checkbox" name="sn" data-chg="h2Cfg"${cfg.sn ? ' checked' : ''}> ${L('اسم الستور (إذا توقيع Outlook ما فيه)', 'Store name (if your Outlook signature lacks it)')}</label>
+        <label class="small"><input type="checkbox" name="xm" data-chg="h2Cfg"${cfg.xm ? ' checked' : ''}> ${L('أرفق الصيانة اليومية', 'Add maintenance checklist')}</label>
+        <label class="small"><input type="checkbox" name="xb" data-chg="h2Cfg"${cfg.xb ? ' checked' : ''}> ${L('أرفق أكياس الآيس كريم', 'Add ice cream bags')}</label></div>
+      <p class="muted small" style="margin:8px 0 0">${L('تنحفظ على هذا الجهاز. الشعار والعنوان يجون من توقيع Outlook.', 'Saved on this device. The logo and address come from your Outlook signature.')}</p>`, false) : '';
     const rec = `<div class="card"><div class="card-h"><h2>${L('آخر التسليمات', 'Recent handovers')}</h2></div>${recent.length ? `<div class="list">${recent.map((r) => `<button class="it" style="font:inherit;color:inherit;text-align:start;cursor:pointer" data-act="h2Open" data-d="${r.date}" data-s="${r.shift}"><span class="pill sh-${r.shift}">${M.shiftName(r.shift)}</span><div class="b"><b>${M.fmt(r.date)}</b><small>${r.by ? bdi(r.by) : ''}</small></div></button>`).join('')}</div>` : M.empty('—')}</div>`;
-    return `<div class="grid" style="gap:12px">${board}${head}
-      <form id="h2F" onsubmit="return false" class="grid" style="gap:12px">
+    return `<div class="grid" style="gap:12px">${banner}${board}${head}
+      <style>#h2F.nocm .cm:not(.has){display:none}#h2F.nocm .h2l{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}</style>
+      <form id="h2F" onsubmit="return false" class="grid${S.tab.h2cm ? '' : ' nocm'}" style="gap:12px">
         <label class="f card" style="margin:0;padding:14px 16px">${L('مسؤول الوردية', 'Shift incharge')}<input name="incharge" value="${esc(incharge)}" ${dis}></label>
         ${section('SOS', sos, true)}${section('EOS', eosHtml, true)}${section(L('مواد التغليف', 'Packaging materials'), packHtml, false)}
         ${section(L('قائمة الصيانة اليومية', 'Daily maintenance checklist'), maintHtml, false)}
         <label class="f card" style="margin:0;padding:14px 16px">${L('ملاحظات للوردية الجاية', 'Notes for the next shift')}<textarea name="note" ${dis}>${esc(h.note || '')}</textarea></label>
       </form>
       ${section(L('أكياس الآيس كريم (داخل / برا)', 'Ice cream bags (out / return)'), bagHtml, !!(S.tab.h2bags || bags.length))}
-      <div class="row" style="gap:8px">${canEdit ? `<button type="button" class="btn pri" data-act="h2Save">${M.icon('check')} ${L('حفظ التسليم', 'Save handover')}</button>` : ''}${canEdit ? `<button type="button" class="btn" data-act="h2Mail">${M.icon('link')} ${L('إرسال بالإيميل', 'Send by email')}</button>` : (h.by ? `<button type="button" class="btn" data-act="h2Dl">${M.icon('link')} ${L('تنزيل ملف SOS-EOS', 'Download SOS-EOS file')}</button>` : '')}${stPill(h)}${h.by ? `<span class="muted small">${L('آخر حفظ', 'Last saved by')} ${bdi(h.by)}</span>` : ''}</div>
+      ${settings}
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${canEdit ? `<button type="button" class="btn pri" data-act="h2Send">${M.icon('link')} ${stOf(h) === 'sent' ? L('إرسال مرة ثانية', 'Send again') : L('حفظ وإرسال بالإيميل', 'Save and email')}</button><button type="button" class="btn" data-act="h2Save">${M.icon('check')} ${L('حفظ فقط', 'Save only')}</button>${canShare() ? `<button type="button" class="btn" data-act="h2Share">${L('مشاركة', 'Share')}</button>` : ''}` : (h.by ? `<button type="button" class="btn" data-act="h2Dl">${M.icon('link')} ${L('تنزيل ملف SOS-EOS', 'Download SOS-EOS file')}</button>` : '')}${stPill(h)}${h.by ? `<span class="muted small">${L('آخر حفظ', 'Last saved by')} ${bdi(h.by)}</span>` : ''}</div>
       ${rec}</div>`;
   }
 
   // ---------- actions ----------
+  A.h2Cm = (el) => {
+    S.tab.h2cm = !S.tab.h2cm;
+    const f = document.getElementById('h2F'); if (f) f.classList.toggle('nocm', !S.tab.h2cm);
+    el.textContent = S.tab.h2cm ? L('إخفاء التعليقات', 'Hide comments') : L('＋ تعليقات', '+ Comments');
+  };
   A.h2Date = (el) => { S.tab.hDate = el.value; M.render(); };
   A.h2Shift = (el) => { S.tab.hShift = el.value; M.render(); };
   A.h2Open = (el) => { S.tab.hDate = el.dataset.d; S.tab.hShift = el.dataset.s; M.render(); scrollTo(0, 0); };
@@ -128,18 +146,23 @@
     return { date: d, shift: shf, incharge: v.incharge || S.me.name, planned: num(v.planned), actual: num(v.actual), nysT: num(v.s_nysT), nysV: num(v.s_nysV), hcNote: v.hcNote || null, eos, cm, mk, mr, ma, xk, xr, checks, orders: eos.sc, note: v.note || null, by: S.me.name, saved: new Date().toISOString() };
   }
 
-  async function saveDoc() {
-    const { shf, id } = cur();
-    return M.put('handover', id, collect(), { log: L('كتب تسليم', 'wrote a handover') + ' · ' + M.shiftName(shf) });
+  const norm = (v) => {
+    if (v === null || v === undefined || v === '') return undefined;
+    if (Array.isArray(v)) return v.map(norm);
+    if (typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { const x = norm(v[k]); if (x !== undefined) o[k] = x; } return Object.keys(o).length ? o : undefined; }
+    return v;
+  };
+  // saves the form only when something changed (or when forced), so re-sending does not flip the status to "edited"
+  async function persist(p, force) {
+    const { id, shf } = cur();
+    const h = M.get('handover', id) || {};
+    const dirty = force || !h.by || Object.keys(p).some((k) => k !== 'saved' && k !== 'by' && JSON.stringify(norm(p[k])) !== JSON.stringify(norm(h[k])));
+    if (!dirty) return true;
+    return M.put('handover', id, p, { log: L('كتب تسليم', 'wrote a handover') + ' · ' + M.shiftName(shf) });
   }
   A.h2Save = async () => {
     if (!isTL()) return;
-    const { d, shf } = cur();
-    if (await saveDoc()) {
-      M.toast(L('انحفظ التسليم', 'Handover saved'));
-      M.render();
-      mailDialog(d, shf, true);
-    }
+    if (await persist(collect(), true)) { M.toast(L('انحفظ التسليم', 'Handover saved')); M.render(); }
   };
 
   A.h2BagAdd = async () => {
@@ -233,7 +256,7 @@
   function mailText(d, shf, to, opt) {
     opt = opt || {};
     const h = M.get('handover', `${d}~${shf}`) || {};
-    const name = (h.incharge || h.by || S.me.name || '').toString().toUpperCase();
+    const name = (opt.name || h.incharge || h.by || S.me.name || '').toString().toUpperCase();
     const sn = M.storeName(S.store);
     const store = sn && sn !== S.store ? `${S.store} (${String(sn).toUpperCase()})` : S.store;
     const dl = dateLabel(d, shf);
@@ -261,76 +284,51 @@
       return true;
     } catch (e) { return false; }
   }
-  function mailDialog(d, shf, afterSave) {
-    const defTo = `${String(S.store).toLowerCase()}-anow@amazon.com`;
-    const to = lsGet('merar.mailto.' + S.store, defTo), cc = lsGet('merar.mailcc.' + S.store, '');
-    const o0 = lsOpt();
-    const t0 = mailText(d, shf, to, { sg: o0.sg !== false, sn: !!o0.sn });
-    const canShare = !!(navigator.canShare && (() => { try { return navigator.canShare({ files: [new File(['x'], 'x.xlsx', { type: MIME })] }); } catch (e) { return false; } })());
-    M.dialog({
-      title: L('إرسال التسليم بالإيميل', 'Send the handover by email'),
-      body: `${afterSave ? `<p class="small" style="margin:0 0 10px">${L('انحفظ التسليم. جاهز للإرسال.', 'Saved. Ready to send.')}</p>` : ''}
-        <label class="f">${L('إلى', 'To')}<input name="to" class="ltr" value="${esc(to)}"></label>
-        <label class="f">${L('نسخة (Cc) مفصولة بفاصلة. تنحفظ لهذا الجهاز', 'Cc (comma separated, remembered on this device)')}<input name="cc" class="ltr" value="${esc(cc)}"></label>
-        <label class="f">${L('العنوان', 'Subject')}<input name="subject" value="${esc(t0.subject)}"></label>
-        <div class="row" style="margin-top:8px;gap:14px;flex-wrap:wrap">
-          <label class="small"><input type="checkbox" name="sg"${o0.sg === false ? '' : ' checked'}> ${L('الاسم والمسمى', 'Name and title')}</label>
-          <label class="small"><input type="checkbox" name="sn"${o0.sn ? ' checked' : ''}> ${L('اسم الستور (إذا توقيع Outlook ما فيه)', 'Store name (if your Outlook signature lacks it)')}</label>
-          <label class="small"><input type="checkbox" name="xm"> ${L('أرفق الصيانة اليومية', 'Add maintenance checklist')}</label>
-          <label class="small"><input type="checkbox" name="xb"> ${L('أرفق أكياس الآيس كريم', 'Add ice cream bags')}</label>
-        </div>
-        <p class="muted small" style="margin:8px 0 0">${L(`«فتح Outlook» يفتح رسالة جديدة فيها المستلم والعنوان، وينسخ النص المنسق، وينزّل ملف SOS-EOS. الصق النص (Ctrl+V) وأرفق الملف واختر المرسل ANow.${esc(S.store)}@salasa.co ثم أرسل. توقيع Outlook (الشعار والعنوان) يبقى تحت النص كالعادة. بعد ما ترسل اضغط «أرسلته» عشان المدير والمشرف يشوفون إنه انرسل. ما يرسل شي إلا أنت.`, `“Open Outlook” opens a new message with recipient and subject, copies the formatted text and downloads the SOS-EOS file. Paste (Ctrl+V), attach the file, pick the sender ANow.${esc(S.store)}@salasa.co and send. Your Outlook signature (logo, address) stays below as usual. After sending, press “I sent it” so your manager and supervisor can see it was sent. Nothing is sent until you do.`)}</p>`,
-      foot: `<button class="btn" data-close>${L('لاحقاً', 'Later')}</button><button class="btn" id="mDl">${L('نزّل الملفات', 'Download')}</button>${canShare ? `<button class="btn" id="mSh">${L('مشاركة', 'Share')}</button>` : ''}<button class="btn" id="mMt">${L('تطبيق الإيميل', 'Mail app')}</button><button class="btn pri" id="mGo">${L('فتح Outlook', 'Open Outlook')}</button><button class="btn" id="mDone">${M.icon('check')} ${L('أرسلته', 'I sent it')}</button>`,
-      onOpen: (ov, close) => {
-        const get = () => {
-          const v = M.form(ov);
-          lsSet('merar.mailto.' + S.store, v.to); lsSet('merar.mailcc.' + S.store, v.cc); lsSet('merar.mailopt', JSON.stringify({ sg: v.sg, sn: v.sn }));
-          const t = mailText(d, shf, v.to, { sg: v.sg, sn: v.sn });
-          return { ...v, subject: v.subject || t.subject, body: t.body, html: t.html };
-        };
-        const files = async (v) => { await M.loadXlsx(); return buildFiles(d, shf, { maint: v.xm, bags: v.xb }); };
-        const download = downloadFiles;
-        const fail = (e) => { if (e && e.name === 'AbortError') return; console.error(e); M.toast(M.errText ? M.errText(e) : String(e), true); };
-        const q = (v, withBody) => { const p = [`subject=${encodeURIComponent(v.subject)}`]; if (withBody) p.push(`body=${encodeURIComponent(v.body)}`); if (v.cc) p.unshift(`cc=${encodeURIComponent(v.cc)}`); return p.join('&'); };
-        ov.querySelector('#mDl').onclick = async () => { try { download(await files(get())); } catch (e) { fail(e); } };
-        const sh = ov.querySelector('#mSh'); if (sh) sh.onclick = async () => { try { const v = get(); await navigator.share({ files: await files(v), title: v.subject, text: `${v.to}\n\n${v.body}` }); close(); } catch (e) { fail(e); } };
-        ov.querySelector('#mMt').onclick = async () => { try { const v = get(); download(await files(v)); location.href = `mailto:${v.to}?${q(v, true)}`; M.toast(L('انزّل الملف. أضفه للرسالة وأرسل.', 'File downloaded. Attach it and send.')); } catch (e) { fail(e); } };
-        ov.querySelector('#mDone').onclick = async () => {
-          const v = get();
-          if (await M.put('handover', `${d}~${shf}`, { sent: { at: new Date().toISOString(), by: S.me.name, to: v.to, subject: v.subject } }, { log: L('أرسل التسليم', 'sent the handover') + ' · ' + M.shiftName(shf) })) {
-            M.toast(L('انسجل إنه انرسل', 'Marked as sent'));
-            close(); M.render();
-          }
-        };
-        ov.querySelector('#mGo').onclick = async () => {
-          try {
-            const v = get();
-            const copied = await copyRich(v.html, v.body);
-            window.open(`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(v.to)}&${q(v, !copied)}`, '_blank', 'noopener');
-            download(await files(v));
-            M.toast(copied ? L('انفتح Outlook والنص منسوخ. الصقه (Ctrl+V) وأرفق الملف المنزّل ثم أرسل.', 'Outlook opened and the text is copied. Paste it (Ctrl+V), attach the downloaded file and send.') : L('انفتح Outlook والنص جاهز. أرفق الملف المنزّل ثم أرسل.', 'Outlook opened with the text ready. Attach the downloaded file and send.'));
-          } catch (e) { fail(e); }
-        };
-      },
-    });
-  }
-  A.h2Mail = async () => {
-    if (!isTL()) return;
-    const { d, shf } = cur();
-    if (document.getElementById('h2F')) {
-      const norm = (v) => {
-        if (v === null || v === undefined || v === '') return undefined;
-        if (Array.isArray(v)) return v.map(norm);
-        if (typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { const x = norm(v[k]); if (x !== undefined) o[k] = x; } return Object.keys(o).length ? o : undefined; }
-        return v;
-      };
-      const p = collect(), h = M.get('handover', cur().id) || {};
-      const dirty = !h.by || Object.keys(p).some((k) => k !== 'saved' && k !== 'by' && JSON.stringify(norm(p[k])) !== JSON.stringify(norm(h[k])));
-      if (dirty && !(await saveDoc())) return;
-    }
-    M.render();
-    mailDialog(d, shf, false);
+  const mailCfg = () => {
+    const o = lsOpt();
+    return { to: lsGet('merar.mailto.' + S.store, `${String(S.store).toLowerCase()}-anow@amazon.com`), cc: lsGet('merar.mailcc.' + S.store, ''), sg: o.sg !== false, sn: !!o.sn, xm: !!o.xm, xb: !!o.xb };
   };
+  const canShare = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.xlsx', { type: MIME })] })); } catch (e) { return false; } };
+  const fail = (e) => { if (e && e.name === 'AbortError') return; console.error(e); M.toast(M.errText ? M.errText(e) : String(e), true); };
+  // settings are remembered on this device, so the daily flow is one button
+  A.h2Cfg = (el) => {
+    if (el.name === 'to' || el.name === 'cc') lsSet(`merar.mail${el.name}.${S.store}`, el.value.trim());
+    else { const o = lsOpt(); o[el.name] = el.checked; lsSet('merar.mailopt', JSON.stringify(o)); }
+  };
+  // one tap: save, copy the formatted text, open a new Outlook message with To / Cc / Subject, download the file
+  A.h2Send = async () => {
+    if (!isTL()) return;
+    const { d, shf, id } = cur(), cfg = mailCfg(), p = collect();
+    const t = mailText(d, shf, cfg.to, { sg: cfg.sg, sn: cfg.sn, name: p.incharge });
+    const saving = persist(p);
+    try {
+      const copied = await copyRich(t.html, t.body);
+      const q = [`to=${encodeURIComponent(cfg.to)}`]; if (cfg.cc) q.push(`cc=${encodeURIComponent(cfg.cc)}`); q.push(`subject=${encodeURIComponent(t.subject)}`); if (!copied) q.push(`body=${encodeURIComponent(t.body)}`);
+      window.open(`https://outlook.office.com/mail/deeplink/compose?${q.join('&')}`, '_blank', 'noopener');
+      if (!(await saving)) return;
+      S.tab.h2wait = id; M.render();
+      await M.loadXlsx(); downloadFiles(buildFiles(d, shf, { maint: cfg.xm, bags: cfg.xb }));
+    } catch (e) { fail(e); }
+  };
+  A.h2Share = async () => {
+    if (!isTL()) return;
+    const { d, shf, id } = cur(), cfg = mailCfg(), p = collect();
+    try {
+      if (!(await persist(p))) return;
+      await M.loadXlsx();
+      const t = mailText(d, shf, cfg.to, { sg: cfg.sg, sn: cfg.sn, name: p.incharge });
+      await navigator.share({ files: buildFiles(d, shf, { maint: cfg.xm, bags: cfg.xb }), title: t.subject, text: `${cfg.to}\n\n${t.body}` });
+      S.tab.h2wait = id; M.render();
+    } catch (e) { fail(e); }
+  };
+  A.h2Sent = async () => {
+    const { id, d, shf } = cur(), cfg = mailCfg();
+    const t = mailText(d, shf, cfg.to, { sg: cfg.sg, sn: cfg.sn });
+    if (await M.put('handover', id, { sent: { at: new Date().toISOString(), by: S.me.name, to: cfg.to, subject: t.subject } }, { log: L('أرسل التسليم', 'sent the handover') + ' · ' + M.shiftName(shf) })) {
+      S.tab.h2wait = null; M.toast(L('انسجل إنه انرسل', 'Marked as sent')); M.render();
+    }
+  };
+  A.h2Skip = () => { S.tab.h2wait = null; M.render(); };
   // managers and supervisors can pull the same SOS-EOS file the team leader sends
   A.h2Dl = async () => {
     try { const { d, shf } = cur(); await M.loadXlsx(); downloadFiles(buildFiles(d, shf, { maint: false, bags: false })); } catch (e) { M.toast(M.errText ? M.errText(e) : String(e), true); }

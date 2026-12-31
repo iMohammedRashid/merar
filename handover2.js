@@ -146,7 +146,8 @@
   function bagLog() {
     return M.list('handover').flatMap((r) => r.bags || []).filter((b) => b.t).sort((a, b) => a.t.localeCompare(b.t));
   }
-  function buildFiles(d, shf) {
+  function buildFiles(d, shf, extras) {
+    extras = extras || { maint: true, bags: true };
     const h = M.get('handover', `${d}~${shf}`) || {};
     const name = (h.incharge || h.by || S.me.name || '').toString();
     const eos = h.eos || {}, cm = h.cm || {};
@@ -175,9 +176,9 @@
     const total = Math.max(40, ...log.map((b) => +b.b || 0));
     const last = {};
     log.forEach((b) => { last[b.b] = b; });
-    const out = Object.values(last).filter((b) => b.a === 'Out').length;
+    const outN = Object.values(last).filter((b) => b.a === 'Out').length;
     const bRows = [['Action', 'Timestamp', 'Unsalted Bag Barcode', 'Order ID', '', 'BAG TRACKING SUMMARY']];
-    const side = [[`Bags OUT: ${out}`], [`Bags IN STOCK: ${total - out}`], [`Total Bags: ${total}`], [''], ['DETAILED BAG STATUS'], ['Bag Number', 'Status', 'Last Action', 'Order ID']];
+    const side = [[`Bags OUT: ${outN}`], [`Bags IN STOCK: ${total - outN}`], [`Total Bags: ${total}`], [''], ['DETAILED BAG STATUS'], ['Bag Number', 'Status', 'Last Action', 'Order ID']];
     for (let i = 1; i <= total; i++) { const b = last[String(i)]; side.push([i, b && b.a === 'Out' ? 'OUT' : 'IN STOCK', b ? new Date(b.t) : '', b && b.a === 'Out' ? b.o || '' : '']); }
     const n = Math.max(log.length, side.length);
     for (let i = 0; i < n; i++) {
@@ -189,11 +190,10 @@
     for (const a of Object.keys(bws)) if (/^H\d+$/.test(a) && bws[a].t === 'd') bws[a].z = 'yyyy-mm-dd hh:mm';
     const wb3 = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb3, bws, 'Sheet1');
-    return [
-      toFile(wb1, `SOS.EOS ${dmy(d)} ${en} Shift.xlsx`),
-      toFile(wb2, `Daily Maintenance Checklist ${en} shift ${dmy(d)}.xlsx`),
-      toFile(wb3, `Ice Cream Bag Tracking (${dmy(d)}).xlsx`),
-    ];
+    const out = [toFile(wb1, `Shift ${en} SOS-EOS report ${dmy(d)}.xlsx`)];
+    if (extras.maint) out.push(toFile(wb2, `Daily Maintenance Checklist ${en} shift ${dmy(d)}.xlsx`));
+    if (extras.bags) out.push(toFile(wb3, `Ice Cream Bag Tracking (${dmy(d)}).xlsx`));
+    return out;
   }
 
   M.handoverFiles = buildFiles;
@@ -201,39 +201,56 @@
   // ---------- email ----------
   const lsGet = (k, def) => { try { return localStorage.getItem(k) || def; } catch (e) { return def; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const longDate = (d) => { const p = parts(d); return `${+p.dd} ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+p.m - 1]} ${p.y}`; };
   function mailText(d, shf, to) {
     const h = M.get('handover', `${d}~${shf}`) || {};
     const name = (h.incharge || h.by || S.me.name || '').toString().toUpperCase();
-    const subject = `${S.store} SOS-EOS report for the ${SHIFT_EN[shf]} Shift ( ${dateLabel(d, shf)} )`;
-    const body = `Dear @${to}\n\nPlease find the attached SOS-EOS report for the ${SHIFT_EN[shf]} Shift (${dateLabel(d, shf)}) for your reference .\n\nBEST REGARDS,\n\n${name}\nTEAM LEADER, Salasa`;
+    const sn = M.storeName(S.store);
+    const sig = sn && sn !== S.store ? `${S.store} (${String(sn).toUpperCase()})` : S.store;
+    let subject, body;
+    if (shf === 'Night') {
+      const dl = dateLabel(d, shf);
+      subject = `${S.store} SOS-EOS report for Night shift ${dl}`;
+      body = `Dear @${to}\n\nPlease find the attached SOS-EOS report for the night shift on (${dl}) for your reference.\n\nBEST REGARDS\n\n\n${name}\nTEAM LEADER, SALASA\n\n${sig}`;
+    } else if (shf === 'Early') {
+      subject = `${S.store} SOS-EOS report for morning shift ${longDate(d)}`;
+      body = `Dear@ Team\n\nPlease find the report SOS - EOS report for the morning shift ${longDate(d)} For your reference.\n\n${name}\n\nTHANK YOU !\n\n${sig}`;
+    } else {
+      subject = `${S.store} SOS-EOS report for late shift ${longDate(d)}`;
+      body = `Dear Team,\n\nPlease find attached the SOS\u2013EOS report for the late shift on ${longDate(d)} for your reference.\n\nThank you!\n\n${name}\n\n${sig}`;
+    }
     return { subject, body };
   }
   function mailDialog(d, shf, afterSave) {
     const defTo = `${String(S.store).toLowerCase()}-anow@amazon.com`;
     const to = lsGet('merar.mailto.' + S.store, defTo), cc = lsGet('merar.mailcc.' + S.store, '');
     const t0 = mailText(d, shf, to);
+    const canShare = !!(navigator.canShare && (() => { try { return navigator.canShare({ files: [new File(['x'], 'x.xlsx', { type: MIME })] }); } catch (e) { return false; } })());
     M.dialog({
       title: L('إرسال التسليم بالإيميل', 'Send the handover by email'),
-      body: `${afterSave ? `<p class="small" style="margin:0 0 10px">${L('انحفظ التسليم. تبي ترسله الحين؟', 'Saved. Send it now?')}</p>` : ''}
+      body: `${afterSave ? `<p class="small" style="margin:0 0 10px">${L('انحفظ التسليم. جاهز للإرسال.', 'Saved. Ready to send.')}</p>` : ''}
         <label class="f">${L('إلى', 'To')}<input name="to" class="ltr" value="${esc(to)}"></label>
         <label class="f">${L('نسخة (Cc) مفصولة بفاصلة', 'Cc (comma separated)')}<input name="cc" class="ltr" value="${esc(cc)}"></label>
         <label class="f">${L('العنوان', 'Subject')}<input name="subject" value="${esc(t0.subject)}"></label>
-        <p class="muted small" style="margin:8px 0 0">${L('3 ملفات Excel: SOS/EOS، الصيانة اليومية، أكياس الآيس كريم. على الجوال تنفتح المشاركة وفيها الملفات. على الكمبيوتر تنزل الملفات وتفتح رسالة جاهزة تضيفها وترسل. ما يرسل شي إلا أنت.', 'Three Excel files: SOS/EOS, daily maintenance, ice cream bags. On a phone the share sheet opens with the files attached. On a computer the files download and a ready message opens; attach them and send. Nothing is sent until you do.')}</p>`,
-      foot: `<button class="btn" data-close>${L('لاحقاً', 'Later')}</button><button class="btn" id="mDl">${L('نزّل الملفات', 'Download files')}</button><button class="btn pri" id="mGo">${L('فتح الإيميل', 'Open email')}</button>`,
+        <div class="row" style="margin-top:8px;gap:14px"><label class="small"><input type="checkbox" name="xm"> ${L('أرفق قائمة الصيانة اليومية', 'Include the maintenance checklist')}</label><label class="small"><input type="checkbox" name="xb"> ${L('أرفق تتبع أكياس الآيس كريم', 'Include ice cream bag tracking')}</label></div>
+        <p class="muted small" style="margin:8px 0 0">${L('«فتح Outlook» يجهز الرسالة (المستلم والعنوان والنص) وينزّل ملف SOS-EOS. اسحب الملف للرسالة واضغط إرسال بنفسك. ما يرسل شي إلا أنت.', '“Open Outlook” prepares the message (recipient, subject, text) and downloads the SOS-EOS file. Attach it and press Send yourself. Nothing is sent until you do.')}</p>`,
+      foot: `<button class="btn" data-close>${L('لاحقاً', 'Later')}</button><button class="btn" id="mDl">${L('نزّل الملفات', 'Download')}</button>${canShare ? `<button class="btn" id="mSh">${L('مشاركة', 'Share')}</button>` : ''}<button class="btn" id="mMt">${L('تطبيق الإيميل', 'Mail app')}</button><button class="btn pri" id="mGo">${L('فتح Outlook', 'Open Outlook')}</button>`,
       onOpen: (ov, close) => {
-        const get = () => { const v = M.form(ov); lsSet('merar.mailto.' + S.store, v.to); lsSet('merar.mailcc.' + S.store, v.cc); const t = mailText(d, shf, v.to); return { ...v, body: t.body }; };
-        const files = async () => { await M.loadXlsx(); return buildFiles(d, shf); };
+        const get = () => { const v = M.form(ov); lsSet('merar.mailto.' + S.store, v.to); lsSet('merar.mailcc.' + S.store, v.cc); const t = mailText(d, shf, v.to); return { ...v, subject: v.subject || t.subject, body: t.body }; };
+        const files = async (v) => { await M.loadXlsx(); return buildFiles(d, shf, { maint: v.xm, bags: v.xb }); };
         const download = (fs) => fs.forEach((f, i) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); }, i * 400));
-        ov.querySelector('#mDl').onclick = async () => { try { download(await files()); } catch (e) { M.toast(M.errText ? M.errText(e) : String(e), true); } };
+        const fail = (e) => { if (e && e.name === 'AbortError') return; console.error(e); M.toast(M.errText ? M.errText(e) : String(e), true); };
+        const q = (v) => { const p = [`subject=${encodeURIComponent(v.subject)}`, `body=${encodeURIComponent(v.body)}`]; if (v.cc) p.unshift(`cc=${encodeURIComponent(v.cc)}`); return p.join('&'); };
+        ov.querySelector('#mDl').onclick = async () => { try { download(await files(get())); } catch (e) { fail(e); } };
+        const sh = ov.querySelector('#mSh'); if (sh) sh.onclick = async () => { try { const v = get(); await navigator.share({ files: await files(v), title: v.subject, text: `${v.to}\n\n${v.body}` }); close(); } catch (e) { fail(e); } };
+        ov.querySelector('#mMt').onclick = async () => { try { const v = get(); download(await files(v)); location.href = `mailto:${v.to}?${q(v)}`; M.toast(L('انزّل الملف. أضفه للرسالة وأرسل.', 'File downloaded. Attach it and send.')); } catch (e) { fail(e); } };
         ov.querySelector('#mGo').onclick = async () => {
           try {
-            const v = get(); const fs = await files();
-            if (navigator.canShare && navigator.canShare({ files: fs })) { await navigator.share({ files: fs, title: v.subject, text: `${v.to}\n\n${v.body}` }); close(); return; }
+            const v = get(); const fs = await files(v);
             download(fs);
-            const q = [`subject=${encodeURIComponent(v.subject)}`, `body=${encodeURIComponent(v.body)}`]; if (v.cc) q.unshift(`cc=${encodeURIComponent(v.cc)}`);
-            location.href = `mailto:${encodeURIComponent(v.to)}?${q.join('&')}`;
-            M.toast(L('انزلت الملفات. أضفها للرسالة وأرسل.', 'Files downloaded. Attach them and send.'));
-          } catch (e) { if (e && e.name === 'AbortError') return; console.error(e); M.toast(M.errText ? M.errText(e) : String(e), true); }
+            window.open(`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(v.to)}&${q(v)}`, '_blank', 'noopener');
+            M.toast(L('انزّل الملف وانفتح Outlook. اسحب الملف للرسالة وأرسل.', 'File downloaded and Outlook opened. Attach the file and send.'));
+          } catch (e) { fail(e); }
         };
       },
     });

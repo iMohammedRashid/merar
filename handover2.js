@@ -26,6 +26,17 @@
     const shf = S.tab.hShift || (S.me.role === 'tl' && S.me.shift ? S.me.shift : M.currentShift());
     return { d, shf, id: `${d}~${shf}` };
   };
+  // Filling and sending the handover is the team leader's job. Manager and supervisor only read it.
+  const isTL = () => S.me.role === 'tl';
+  const hm = (iso) => { const t = new Date(iso); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
+  const stOf = (h) => (!h || !h.by ? 'none' : !h.sent ? 'saved' : h.saved && h.saved > h.sent.at ? 'edited' : 'sent');
+  const stPill = (h) => {
+    const st = stOf(h);
+    if (st === 'sent') return `<span class="pill ok">${L('أُرسل', 'Sent')} · ${hm(h.sent.at)}</span>`;
+    if (st === 'edited') return `<span class="pill warn">${L('عُدّل بعد الإرسال', 'Edited after sending')}</span>`;
+    if (st === 'saved') return `<span class="pill warn">${L('محفوظ ولم يُرسل', 'Saved, not sent')}</span>`;
+    return `<span class="pill">${L('ما انسجل', 'Not filled')}</span>`;
+  };
   const pad = (n) => String(n).padStart(2, '0');
   const parts = (d) => { const [y, m, dd] = d.split('-'); return { y, m, dd }; };
   const mdy = (d) => { const p = parts(d); return `${p.m}-${p.dd}-${p.y}`; };
@@ -55,7 +66,7 @@
   function page() {
     const { d, shf, id } = cur();
     const h = M.get('handover', id) || {};
-    const canEdit = M.can('handover');
+    const canEdit = M.can('handover') && isTL();
     const dis = canEdit ? '' : 'disabled';
     const auto = hc(d, shf);
     const planned = h.planned ?? auto.planned, actual = h.actual ?? auto.actual;
@@ -79,8 +90,19 @@
     const bagHtml = `<div class="list" style="gap:6px">${bags.length ? bags.map((b, i) => `<div class="it"><span class="pill ${b.a === 'Out' ? 'warn' : 'ok'}">${b.a}</span><div class="b"><b class="ltr" style="text-align:start">#${esc(b.b)}</b><small>${b.o ? esc(b.o) + ' · ' : ''}${new Date(b.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div>${canEdit ? `<button type="button" class="btn sm" data-act="h2BagDel" data-i="${i}">×</button>` : ''}</div>`).join('') : `<p class="muted small" style="margin:0">${L('ما انسجل شي بهالوردية.', 'Nothing logged this shift.')}</p>`}</div>
       ${canEdit ? `<div class="row" id="h2bag" style="margin-top:8px;gap:6px;align-items:flex-end"><label class="f" style="flex:0 0 90px">${L('الإجراء', 'Action')}<select name="ba"><option value="Out">Out</option><option value="Return">Return</option></select></label><label class="f" style="flex:1 1 90px">${L('رقم الكيس', 'Bag no.')}<input name="bb" inputmode="numeric"></label><label class="f" style="flex:2 1 140px">Order ID<input name="bo" class="ltr"></label><button type="button" class="btn pri" data-act="h2BagAdd">${M.icon('plus')} ${L('إضافة', 'Add')}</button></div>` : ''}`;
     const recent = M.list('handover').filter((r) => r.date).sort((a, b) => (b.date + b.shift).localeCompare(a.date + a.shift)).slice(0, 8);
+    const board = isTL() ? '' : `<div class="card"><div class="card-h"><h2>${L('تسليمات', 'Handovers')} ${M.fmt(d)}</h2><span class="grow muted small">${L('يعبّيها ويرسلها قائد الفريق', 'Filled and sent by the team leader')}</span></div>
+      <div class="grid g3" style="gap:10px">${M.SHIFTS.map((x) => {
+        const o = M.get('handover', `${d}~${x}`) || {}, e = o.eos || {};
+        const bad = Object.values(o.mk || {}).filter(Boolean).length + Object.values(o.xk || {}).filter(Boolean).length;
+        const has = !!o.by;
+        return `<button type="button" class="sc" data-act="h2Open" data-d="${d}" data-s="${x}" style="flex-direction:column;align-items:stretch;gap:8px;${x === shf ? 'border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-tint)' : ''}">
+          <div class="row" style="justify-content:space-between;align-items:center"><span class="pill sh-${x}">${M.shiftName(x)}</span>${stPill(o)}</div>
+          <small class="muted">${has ? `${bdi(o.sent ? o.sent.by : o.by)}${o.sent ? ' · ' + hm(o.sent.at) : ''}` : '—'}</small>
+          ${has ? `<div class="small">${L('شُحن', 'Shipped')} <b>${e.sc ?? '—'}</b> · HC <b>${o.actual ?? '—'}/${o.planned ?? '—'}</b> · NYS <b>${(o.nysT || 0) + (o.nysV || 0)}</b>${bad ? ` · <b style="color:var(--bad)">${L('ملاحظات', 'Issues')} ${bad}</b>` : ''}</div>` : ''}
+        </button>`;
+      }).join('')}</div></div>`;
     const rec = `<div class="card"><div class="card-h"><h2>${L('آخر التسليمات', 'Recent handovers')}</h2></div>${recent.length ? `<div class="list">${recent.map((r) => `<button class="it" style="font:inherit;color:inherit;text-align:start;cursor:pointer" data-act="h2Open" data-d="${r.date}" data-s="${r.shift}"><span class="pill sh-${r.shift}">${M.shiftName(r.shift)}</span><div class="b"><b>${M.fmt(r.date)}</b><small>${r.by ? bdi(r.by) : ''}</small></div></button>`).join('')}</div>` : M.empty('—')}</div>`;
-    return `<div class="grid" style="gap:12px">${head}
+    return `<div class="grid" style="gap:12px">${board}${head}
       <form id="h2F" onsubmit="return false" class="grid" style="gap:12px">
         <label class="f card" style="margin:0;padding:14px 16px">${L('مسؤول الوردية', 'Shift incharge')}<input name="incharge" value="${esc(incharge)}" ${dis}></label>
         ${section('SOS', sos, true)}${section('EOS', eosHtml, true)}${section(L('مواد التغليف', 'Packaging materials'), packHtml, false)}
@@ -88,7 +110,7 @@
         <label class="f card" style="margin:0;padding:14px 16px">${L('ملاحظات للوردية الجاية', 'Notes for the next shift')}<textarea name="note" ${dis}>${esc(h.note || '')}</textarea></label>
       </form>
       ${section(L('أكياس الآيس كريم (داخل / برا)', 'Ice cream bags (out / return)'), bagHtml, !!(S.tab.h2bags || bags.length))}
-      <div class="row" style="gap:8px">${canEdit ? `<button type="button" class="btn pri" data-act="h2Save">${M.icon('check')} ${L('حفظ التسليم', 'Save handover')}</button>` : ''}<button type="button" class="btn" data-act="h2Mail">${M.icon('link')} ${L('إرسال بالإيميل', 'Send by email')}</button>${h.by ? `<span class="muted small">${L('آخر حفظ', 'Last saved by')} ${bdi(h.by)}</span>` : ''}</div>
+      <div class="row" style="gap:8px">${canEdit ? `<button type="button" class="btn pri" data-act="h2Save">${M.icon('check')} ${L('حفظ التسليم', 'Save handover')}</button>` : ''}${canEdit ? `<button type="button" class="btn" data-act="h2Mail">${M.icon('link')} ${L('إرسال بالإيميل', 'Send by email')}</button>` : (h.by ? `<button type="button" class="btn" data-act="h2Dl">${M.icon('link')} ${L('تنزيل ملف SOS-EOS', 'Download SOS-EOS file')}</button>` : '')}${stPill(h)}${h.by ? `<span class="muted small">${L('آخر حفظ', 'Last saved by')} ${bdi(h.by)}</span>` : ''}</div>
       ${rec}</div>`;
   }
 
@@ -103,13 +125,17 @@
     for (const [k] of [...PERF, ...QUAL, ...PACK]) { eos[k] = num(v['e_' + k]); cm[k] = v['c_' + k] || null; }
     ITEMS.forEach((_, i) => { const bad = v['mk_' + i] === 'bad'; mk[i] = bad ? 'bad' : null; mr[i] = v['mr_' + i] || null; ma[i] = v['ma_' + i] || null; checks[i] = bad ? 'bad' : 'ok'; });
     INCID.forEach((_, i) => { xk[i] = v['xk_' + i] === 'yes' ? 'yes' : null; xr[i] = v['xr_' + i] || null; if (xk[i]) checks['x' + i] = 'bad'; });
-    return { date: d, shift: shf, incharge: v.incharge || S.me.name, planned: num(v.planned), actual: num(v.actual), nysT: num(v.s_nysT), nysV: num(v.s_nysV), hcNote: v.hcNote || null, eos, cm, mk, mr, ma, xk, xr, checks, orders: eos.sc, note: v.note || null, by: S.me.name };
+    return { date: d, shift: shf, incharge: v.incharge || S.me.name, planned: num(v.planned), actual: num(v.actual), nysT: num(v.s_nysT), nysV: num(v.s_nysV), hcNote: v.hcNote || null, eos, cm, mk, mr, ma, xk, xr, checks, orders: eos.sc, note: v.note || null, by: S.me.name, saved: new Date().toISOString() };
   }
 
+  async function saveDoc() {
+    const { shf, id } = cur();
+    return M.put('handover', id, collect(), { log: L('كتب تسليم', 'wrote a handover') + ' · ' + M.shiftName(shf) });
+  }
   A.h2Save = async () => {
-    const { d, shf, id } = cur();
-    const p = collect();
-    if (await M.put('handover', id, p, { log: L('كتب تسليم', 'wrote a handover') + ' · ' + M.shiftName(shf) })) {
+    if (!isTL()) return;
+    const { d, shf } = cur();
+    if (await saveDoc()) {
       M.toast(L('انحفظ التسليم', 'Handover saved'));
       M.render();
       mailDialog(d, shf, true);
@@ -197,8 +223,10 @@
   }
 
   M.handoverFiles = buildFiles;
+  M.handoverStatus = (h) => stOf(h);
 
   // ---------- email ----------
+  const downloadFiles = (fs) => fs.forEach((f, i) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); }, i * 400));
   const lsGet = (k, def) => { try { return localStorage.getItem(k) || def; } catch (e) { return def; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const lsOpt = () => { try { return JSON.parse(localStorage.getItem('merar.mailopt') || '{}'); } catch (e) { return {}; } };
@@ -251,8 +279,8 @@
           <label class="small"><input type="checkbox" name="xm"> ${L('أرفق الصيانة اليومية', 'Add maintenance checklist')}</label>
           <label class="small"><input type="checkbox" name="xb"> ${L('أرفق أكياس الآيس كريم', 'Add ice cream bags')}</label>
         </div>
-        <p class="muted small" style="margin:8px 0 0">${L(`«فتح Outlook» يفتح رسالة جديدة فيها المستلم والعنوان، وينسخ النص المنسق، وينزّل ملف SOS-EOS. الصق النص (Ctrl+V) وأرفق الملف واختر المرسل ANow.${esc(S.store)}@salasa.co ثم أرسل. توقيع Outlook (الشعار والعنوان) يبقى تحت النص كالعادة. ما يرسل شي إلا أنت.`, `“Open Outlook” opens a new message with recipient and subject, copies the formatted text and downloads the SOS-EOS file. Paste (Ctrl+V), attach the file, pick the sender ANow.${esc(S.store)}@salasa.co and send. Your Outlook signature (logo, address) stays below as usual. Nothing is sent until you do.`)}</p>`,
-      foot: `<button class="btn" data-close>${L('لاحقاً', 'Later')}</button><button class="btn" id="mDl">${L('نزّل الملفات', 'Download')}</button>${canShare ? `<button class="btn" id="mSh">${L('مشاركة', 'Share')}</button>` : ''}<button class="btn" id="mMt">${L('تطبيق الإيميل', 'Mail app')}</button><button class="btn pri" id="mGo">${L('فتح Outlook', 'Open Outlook')}</button>`,
+        <p class="muted small" style="margin:8px 0 0">${L(`«فتح Outlook» يفتح رسالة جديدة فيها المستلم والعنوان، وينسخ النص المنسق، وينزّل ملف SOS-EOS. الصق النص (Ctrl+V) وأرفق الملف واختر المرسل ANow.${esc(S.store)}@salasa.co ثم أرسل. توقيع Outlook (الشعار والعنوان) يبقى تحت النص كالعادة. بعد ما ترسل اضغط «أرسلته» عشان المدير والمشرف يشوفون إنه انرسل. ما يرسل شي إلا أنت.`, `“Open Outlook” opens a new message with recipient and subject, copies the formatted text and downloads the SOS-EOS file. Paste (Ctrl+V), attach the file, pick the sender ANow.${esc(S.store)}@salasa.co and send. Your Outlook signature (logo, address) stays below as usual. After sending, press “I sent it” so your manager and supervisor can see it was sent. Nothing is sent until you do.`)}</p>`,
+      foot: `<button class="btn" data-close>${L('لاحقاً', 'Later')}</button><button class="btn" id="mDl">${L('نزّل الملفات', 'Download')}</button>${canShare ? `<button class="btn" id="mSh">${L('مشاركة', 'Share')}</button>` : ''}<button class="btn" id="mMt">${L('تطبيق الإيميل', 'Mail app')}</button><button class="btn pri" id="mGo">${L('فتح Outlook', 'Open Outlook')}</button><button class="btn" id="mDone">${M.icon('check')} ${L('أرسلته', 'I sent it')}</button>`,
       onOpen: (ov, close) => {
         const get = () => {
           const v = M.form(ov);
@@ -261,12 +289,19 @@
           return { ...v, subject: v.subject || t.subject, body: t.body, html: t.html };
         };
         const files = async (v) => { await M.loadXlsx(); return buildFiles(d, shf, { maint: v.xm, bags: v.xb }); };
-        const download = (fs) => fs.forEach((f, i) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); }, i * 400));
+        const download = downloadFiles;
         const fail = (e) => { if (e && e.name === 'AbortError') return; console.error(e); M.toast(M.errText ? M.errText(e) : String(e), true); };
         const q = (v, withBody) => { const p = [`subject=${encodeURIComponent(v.subject)}`]; if (withBody) p.push(`body=${encodeURIComponent(v.body)}`); if (v.cc) p.unshift(`cc=${encodeURIComponent(v.cc)}`); return p.join('&'); };
         ov.querySelector('#mDl').onclick = async () => { try { download(await files(get())); } catch (e) { fail(e); } };
         const sh = ov.querySelector('#mSh'); if (sh) sh.onclick = async () => { try { const v = get(); await navigator.share({ files: await files(v), title: v.subject, text: `${v.to}\n\n${v.body}` }); close(); } catch (e) { fail(e); } };
         ov.querySelector('#mMt').onclick = async () => { try { const v = get(); download(await files(v)); location.href = `mailto:${v.to}?${q(v, true)}`; M.toast(L('انزّل الملف. أضفه للرسالة وأرسل.', 'File downloaded. Attach it and send.')); } catch (e) { fail(e); } };
+        ov.querySelector('#mDone').onclick = async () => {
+          const v = get();
+          if (await M.put('handover', `${d}~${shf}`, { sent: { at: new Date().toISOString(), by: S.me.name, to: v.to, subject: v.subject } }, { log: L('أرسل التسليم', 'sent the handover') + ' · ' + M.shiftName(shf) })) {
+            M.toast(L('انسجل إنه انرسل', 'Marked as sent'));
+            close(); M.render();
+          }
+        };
         ov.querySelector('#mGo').onclick = async () => {
           try {
             const v = get();
@@ -279,7 +314,27 @@
       },
     });
   }
-  A.h2Mail = () => { const { d, shf } = cur(); mailDialog(d, shf, false); };
+  A.h2Mail = async () => {
+    if (!isTL()) return;
+    const { d, shf } = cur();
+    if (document.getElementById('h2F')) {
+      const norm = (v) => {
+        if (v === null || v === undefined || v === '') return undefined;
+        if (Array.isArray(v)) return v.map(norm);
+        if (typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { const x = norm(v[k]); if (x !== undefined) o[k] = x; } return Object.keys(o).length ? o : undefined; }
+        return v;
+      };
+      const p = collect(), h = M.get('handover', cur().id) || {};
+      const dirty = !h.by || Object.keys(p).some((k) => k !== 'saved' && k !== 'by' && JSON.stringify(norm(p[k])) !== JSON.stringify(norm(h[k])));
+      if (dirty && !(await saveDoc())) return;
+    }
+    M.render();
+    mailDialog(d, shf, false);
+  };
+  // managers and supervisors can pull the same SOS-EOS file the team leader sends
+  A.h2Dl = async () => {
+    try { const { d, shf } = cur(); await M.loadXlsx(); downloadFiles(buildFiles(d, shf, { maint: false, bags: false })); } catch (e) { M.toast(M.errText ? M.errText(e) : String(e), true); }
+  };
 
   // ---------- plug into Operations: replace the handover tab body ----------
   const ops = M.pages.ops;

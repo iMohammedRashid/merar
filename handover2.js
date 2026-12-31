@@ -201,55 +201,79 @@
   // ---------- email ----------
   const lsGet = (k, def) => { try { return localStorage.getItem(k) || def; } catch (e) { return def; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-  const longDate = (d) => { const p = parts(d); return `${+p.dd} ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+p.m - 1]} ${p.y}`; };
-  function mailText(d, shf, to) {
+  const lsOpt = () => { try { return JSON.parse(localStorage.getItem('merar.mailopt') || '{}'); } catch (e) { return {}; } };
+  function mailText(d, shf, to, opt) {
+    opt = opt || {};
     const h = M.get('handover', `${d}~${shf}`) || {};
     const name = (h.incharge || h.by || S.me.name || '').toString().toUpperCase();
     const sn = M.storeName(S.store);
-    const sig = sn && sn !== S.store ? `${S.store} (${String(sn).toUpperCase()})` : S.store;
-    let subject, body;
-    if (shf === 'Night') {
-      const dl = dateLabel(d, shf);
-      subject = `${S.store} SOS-EOS report for Night shift ${dl}`;
-      body = `Dear @${to}\n\nPlease find the attached SOS-EOS report for the night shift on (${dl}) for your reference.\n\nBEST REGARDS\n\n\n${name}\nTEAM LEADER, SALASA\n\n${sig}`;
-    } else if (shf === 'Early') {
-      subject = `${S.store} SOS-EOS report for morning shift ${longDate(d)}`;
-      body = `Dear@ Team\n\nPlease find the report SOS - EOS report for the morning shift ${longDate(d)} For your reference.\n\n${name}\n\nTHANK YOU !\n\n${sig}`;
-    } else {
-      subject = `${S.store} SOS-EOS report for late shift ${longDate(d)}`;
-      body = `Dear Team,\n\nPlease find attached the SOS\u2013EOS report for the late shift on ${longDate(d)} for your reference.\n\nThank you!\n\n${name}\n\n${sig}`;
-    }
-    return { subject, body };
+    const store = sn && sn !== S.store ? `${S.store} (${String(sn).toUpperCase()})` : S.store;
+    const dl = dateLabel(d, shf);
+    const word = shf === 'Night' ? 'night' : shf === 'Early' ? 'morning' : 'late';
+    const subject = `${S.store} SOS-EOS report for ${word[0].toUpperCase() + word.slice(1)} shift ${dl}`;
+    const lines = [`Dear @${to}`, '', `Please find the attached SOS-EOS report for the ${word} shift on (${dl}) for your reference.`, '', 'BEST REGARDS,'];
+    const sig = [];
+    if (opt.sg !== false) sig.push(name, 'TEAM LEADER, SALASA');
+    if (opt.sn) sig.push('', store);
+    const body = lines.concat(sig.length ? ['', ''].concat(sig) : []).join('\n');
+    const e = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const F = "font-family:Aptos,Calibri,'Segoe UI',Arial,sans-serif;color:#1b1b1b;font-size:12pt;line-height:1.5";
+    const html = `<div style="${F}">`
+      + `<p style="margin:0 0 14px"><b>Dear @${e(to)}</b></p>`
+      + `<p style="margin:0 0 14px">Please find the attached SOS-EOS report for the <b>${word} shift</b> on <b>(${e(dl)})</b> for your reference.</p>`
+      + `<p style="margin:0 0 18px">BEST REGARDS,</p>`
+      + (opt.sg !== false ? `<div style="border-left:3px solid #00a65a;padding:2px 0 2px 12px;margin:0 0 6px"><div style="font-size:13pt;font-weight:bold;letter-spacing:.3px">${e(name)}</div><div style="font-size:10pt;color:#555;letter-spacing:.8px">TEAM LEADER, SALASA</div>${opt.sn ? `<div style="font-size:11pt;font-weight:bold;margin-top:8px">${e(store)}</div>` : ''}</div>` : (opt.sn ? `<div style="font-size:11pt;font-weight:bold">${e(store)}</div>` : ''))
+      + `</div>`;
+    return { subject, body, html };
+  }
+  async function copyRich(html, text) {
+    try {
+      if (!(navigator.clipboard && window.ClipboardItem && navigator.clipboard.write)) return false;
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+      return true;
+    } catch (e) { return false; }
   }
   function mailDialog(d, shf, afterSave) {
     const defTo = `${String(S.store).toLowerCase()}-anow@amazon.com`;
     const to = lsGet('merar.mailto.' + S.store, defTo), cc = lsGet('merar.mailcc.' + S.store, '');
-    const t0 = mailText(d, shf, to);
+    const o0 = lsOpt();
+    const t0 = mailText(d, shf, to, { sg: o0.sg !== false, sn: !!o0.sn });
     const canShare = !!(navigator.canShare && (() => { try { return navigator.canShare({ files: [new File(['x'], 'x.xlsx', { type: MIME })] }); } catch (e) { return false; } })());
     M.dialog({
       title: L('إرسال التسليم بالإيميل', 'Send the handover by email'),
       body: `${afterSave ? `<p class="small" style="margin:0 0 10px">${L('انحفظ التسليم. جاهز للإرسال.', 'Saved. Ready to send.')}</p>` : ''}
         <label class="f">${L('إلى', 'To')}<input name="to" class="ltr" value="${esc(to)}"></label>
-        <label class="f">${L('نسخة (Cc) مفصولة بفاصلة', 'Cc (comma separated)')}<input name="cc" class="ltr" value="${esc(cc)}"></label>
+        <label class="f">${L('نسخة (Cc) مفصولة بفاصلة. تنحفظ لهذا الجهاز', 'Cc (comma separated, remembered on this device)')}<input name="cc" class="ltr" value="${esc(cc)}"></label>
         <label class="f">${L('العنوان', 'Subject')}<input name="subject" value="${esc(t0.subject)}"></label>
-        <div class="row" style="margin-top:8px;gap:14px"><label class="small"><input type="checkbox" name="xm"> ${L('أرفق قائمة الصيانة اليومية', 'Include the maintenance checklist')}</label><label class="small"><input type="checkbox" name="xb"> ${L('أرفق تتبع أكياس الآيس كريم', 'Include ice cream bag tracking')}</label></div>
-        <p class="muted small" style="margin:8px 0 0">${L('«فتح Outlook» يجهز الرسالة (المستلم والعنوان والنص) وينزّل ملف SOS-EOS. اسحب الملف للرسالة واضغط إرسال بنفسك. ما يرسل شي إلا أنت.', '“Open Outlook” prepares the message (recipient, subject, text) and downloads the SOS-EOS file. Attach it and press Send yourself. Nothing is sent until you do.')}</p>`,
+        <div class="row" style="margin-top:8px;gap:14px;flex-wrap:wrap">
+          <label class="small"><input type="checkbox" name="sg"${o0.sg === false ? '' : ' checked'}> ${L('الاسم والمسمى', 'Name and title')}</label>
+          <label class="small"><input type="checkbox" name="sn"${o0.sn ? ' checked' : ''}> ${L('اسم الستور (إذا توقيع Outlook ما فيه)', 'Store name (if your Outlook signature lacks it)')}</label>
+          <label class="small"><input type="checkbox" name="xm"> ${L('أرفق الصيانة اليومية', 'Add maintenance checklist')}</label>
+          <label class="small"><input type="checkbox" name="xb"> ${L('أرفق أكياس الآيس كريم', 'Add ice cream bags')}</label>
+        </div>
+        <p class="muted small" style="margin:8px 0 0">${L(`«فتح Outlook» يفتح رسالة جديدة فيها المستلم والعنوان، وينسخ النص المنسق، وينزّل ملف SOS-EOS. الصق النص (Ctrl+V) وأرفق الملف واختر المرسل ANow.${esc(S.store)}@salasa.co ثم أرسل. توقيع Outlook (الشعار والعنوان) يبقى تحت النص كالعادة. ما يرسل شي إلا أنت.`, `“Open Outlook” opens a new message with recipient and subject, copies the formatted text and downloads the SOS-EOS file. Paste (Ctrl+V), attach the file, pick the sender ANow.${esc(S.store)}@salasa.co and send. Your Outlook signature (logo, address) stays below as usual. Nothing is sent until you do.`)}</p>`,
       foot: `<button class="btn" data-close>${L('لاحقاً', 'Later')}</button><button class="btn" id="mDl">${L('نزّل الملفات', 'Download')}</button>${canShare ? `<button class="btn" id="mSh">${L('مشاركة', 'Share')}</button>` : ''}<button class="btn" id="mMt">${L('تطبيق الإيميل', 'Mail app')}</button><button class="btn pri" id="mGo">${L('فتح Outlook', 'Open Outlook')}</button>`,
       onOpen: (ov, close) => {
-        const get = () => { const v = M.form(ov); lsSet('merar.mailto.' + S.store, v.to); lsSet('merar.mailcc.' + S.store, v.cc); const t = mailText(d, shf, v.to); return { ...v, subject: v.subject || t.subject, body: t.body }; };
+        const get = () => {
+          const v = M.form(ov);
+          lsSet('merar.mailto.' + S.store, v.to); lsSet('merar.mailcc.' + S.store, v.cc); lsSet('merar.mailopt', JSON.stringify({ sg: v.sg, sn: v.sn }));
+          const t = mailText(d, shf, v.to, { sg: v.sg, sn: v.sn });
+          return { ...v, subject: v.subject || t.subject, body: t.body, html: t.html };
+        };
         const files = async (v) => { await M.loadXlsx(); return buildFiles(d, shf, { maint: v.xm, bags: v.xb }); };
         const download = (fs) => fs.forEach((f, i) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); }, i * 400));
         const fail = (e) => { if (e && e.name === 'AbortError') return; console.error(e); M.toast(M.errText ? M.errText(e) : String(e), true); };
-        const q = (v) => { const p = [`subject=${encodeURIComponent(v.subject)}`, `body=${encodeURIComponent(v.body)}`]; if (v.cc) p.unshift(`cc=${encodeURIComponent(v.cc)}`); return p.join('&'); };
+        const q = (v, withBody) => { const p = [`subject=${encodeURIComponent(v.subject)}`]; if (withBody) p.push(`body=${encodeURIComponent(v.body)}`); if (v.cc) p.unshift(`cc=${encodeURIComponent(v.cc)}`); return p.join('&'); };
         ov.querySelector('#mDl').onclick = async () => { try { download(await files(get())); } catch (e) { fail(e); } };
         const sh = ov.querySelector('#mSh'); if (sh) sh.onclick = async () => { try { const v = get(); await navigator.share({ files: await files(v), title: v.subject, text: `${v.to}\n\n${v.body}` }); close(); } catch (e) { fail(e); } };
-        ov.querySelector('#mMt').onclick = async () => { try { const v = get(); download(await files(v)); location.href = `mailto:${v.to}?${q(v)}`; M.toast(L('انزّل الملف. أضفه للرسالة وأرسل.', 'File downloaded. Attach it and send.')); } catch (e) { fail(e); } };
+        ov.querySelector('#mMt').onclick = async () => { try { const v = get(); download(await files(v)); location.href = `mailto:${v.to}?${q(v, true)}`; M.toast(L('انزّل الملف. أضفه للرسالة وأرسل.', 'File downloaded. Attach it and send.')); } catch (e) { fail(e); } };
         ov.querySelector('#mGo').onclick = async () => {
           try {
-            const v = get(); const fs = await files(v);
-            download(fs);
-            window.open(`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(v.to)}&${q(v)}`, '_blank', 'noopener');
-            M.toast(L('انزّل الملف وانفتح Outlook. اسحب الملف للرسالة وأرسل.', 'File downloaded and Outlook opened. Attach the file and send.'));
+            const v = get();
+            const copied = await copyRich(v.html, v.body);
+            window.open(`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(v.to)}&${q(v, !copied)}`, '_blank', 'noopener');
+            download(await files(v));
+            M.toast(copied ? L('انفتح Outlook والنص منسوخ. الصقه (Ctrl+V) وأرفق الملف المنزّل ثم أرسل.', 'Outlook opened and the text is copied. Paste it (Ctrl+V), attach the downloaded file and send.') : L('انفتح Outlook والنص جاهز. أرفق الملف المنزّل ثم أرسل.', 'Outlook opened with the text ready. Attach the downloaded file and send.'));
           } catch (e) { fail(e); }
         };
       },

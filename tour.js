@@ -7,7 +7,7 @@
     home: [L('الرئيسية', 'Home'), L('أرقام اليوم، «المطلوب الحين»، ومين غايب ومين أوف بالأسماء.', 'Today’s numbers, what needs attention, and who is absent or off by name.')],
     cal: [L('التقويم', 'Calendar'), L('أحداث الشهر والزيارات والمناسبات.', 'Events, visits and occasions for the month.')],
     team: [L('الفريق', 'Team'), L('جدول الأسبوع والتحضير السريع: الكل حاضر، غيّر بس اللي يختلف.', 'Weekly schedule and quick attendance: everyone is present, change only the exceptions.')],
-    ops: [L('العمليات', 'Operations'), L('تسليم الوردية (كله سليم من البداية)، تسجيل الحرارة، وتسجيل المشاكل.', 'Shift handover (all OK by default), temperature readings and incidents.')],
+    ops: [L('العمليات', 'Operations'), L('تسليم الوردية (يعبّيه ويرسله قائد الفريق، والمدير والمشرف يتابعونه)، تسجيل الحرارة، وتسجيل المشاكل.', 'Shift handover (filled and sent by the team leader, followed by managers and supervisors), temperature readings and incidents.')],
     mizan: [L('ميزان', 'Mizan'), L('مهام الأسبوع: توزيع الأحد، إقفال بدليل، تقرير الخميس، تقييم السبت.', 'Weekly tasks: Sunday plan, close with evidence, Thursday report, Saturday rating.')],
     comp: [L('الامتثال والأوديت', 'Compliance'), L('التصاريح ومكافحة الحشرات والقولدن أوديت.', 'Permits, pest control and the golden audit.')],
     punch: [L('بصمتي', 'My punches'), L('بصماتك وتأخيرك والأوفر تايم مقابل السقف.', 'Your punches, late arrivals and overtime against the cap.')],

@@ -77,7 +77,7 @@
     if (/مين|who/i.test(s) && /(TL|قائد|ليدر|lead)/i.test(s)) { return M.SHIFTS.map((x) => `${M.shiftName(x)}: ${R.filter((e) => e.shift === x && e.role === 'tl').map((e) => e.name).join('، ') || '—'}`).join('\n'); }
     return L('ما فهمت السؤال. جرّب واحد من هذي:', 'I did not get that. Try one of these:');
   };
-  const SUG = () => [L('مين أوف بكرة؟', 'Who is off tomorrow?'), L('كم حاضر الصباحي؟', 'How many present in the morning?'), L('وش الشهادات اللي تنتهي؟', 'Which certificates expire?'), L('المهام المتأخرة', 'Late tasks'), L('مين غايب اليوم؟', 'Who is absent today?'), L('الطلبات المفتوحة', 'Open requests'), L('الحرارة', 'Temperature'), L('وش الأحداث الجاية؟', 'Upcoming events?')];
+  const SUG = () => [L('مين أوف بكرة؟', 'Who is off tomorrow?'), L('كم حاضر الصباحي؟', 'How many present in the morning?'), L('وش الشهادات اللي تنتهي؟', 'Which certificates expire?'), L('المهام المتأخرة', 'Late tasks'), L('مين غايب اليوم؟', 'Who is absent today?'), L('الحرارة', 'Temperature'), L('وش الأحداث الجاية؟', 'Upcoming events?')];
   A.mamar = () => {
     const draw = (ov) => { const c = ov.querySelector('.chat'); c.innerHTML = (chat.length ? chat : [{ a: L('أهلًا، أنا ممر. أجاوب من بيانات الستور نفسه بدون إنترنت أو مفاتيح.', 'Hi, I am Mamar. I answer from your store’s own data, no internet or keys needed.') }]).map((m) => `${m.q ? `<div class="bubble u">${esc(m.q)}</div>` : ''}<div class="bubble a">${esc(m.a)}</div>`).join(''); c.scrollTop = c.scrollHeight; };
     M.dialog({
@@ -190,6 +190,22 @@
       const age = Math.round((new Date(M.today()) - new Date(last)) / 864e5);
       return age > 2 ? `<small style="color:var(--warn);font-weight:600">${L('معلومات غير محدثة · آخر حضور', 'Not updated · last attendance')} ${M.fmt(last)}</small>` : `<small class="muted">${L('آخر حضور', 'Last attendance')} ${M.fmt(last)}</small>`;
     };
+    // last three finished shifts of a store and whether its team leader sent the handover
+    const hoNote = (code) => {
+      if (!M.handoverStatus) return '';
+      const now = new Date(), cfg = M.shiftsCfg(code), slots = [];
+      for (const back of [0, 1, 2]) {
+        const d = M.addDays(M.today(), -back);
+        for (const sh of M.SHIFTS) {
+          const c = cfg[sh]; const a = new Date(`${d}T${c.from}:00`); let z = new Date(`${d}T${c.to}:00`);
+          if (z <= a) z = new Date(z.getTime() + 864e5);
+          if (z <= now) slots.push({ d, sh, z });
+        }
+      }
+      const last = slots.sort((a, b) => b.z - a.z).slice(0, 3).reverse();
+      const mark = { sent: ['✓', 'ok'], saved: ['●', 'warn'], edited: ['●', 'warn'], none: ['✗', 'bad'] };
+      return `<small style="display:flex;gap:8px;flex-wrap:wrap"><span class="muted">${L('التسليم', 'Handover')}</span>${last.map(({ d, sh }) => { const [t, c] = mark[M.handoverStatus(D.get(code, 'handover', `${d}~${sh}`))]; return `<span style="color:var(--${c});font-weight:600" title="${M.fmt(d)}">${M.shiftName(sh)} ${t}</span>`; }).join('')}</small>`;
+    };
     const H = stores.map((s) => ({ s, h: M.health(s.code) }));
     const avg = (k) => { const v = H.map((x) => x.h[k]).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : '—'; };
     const openAll = H.reduce((a, x) => a + x.h.open, 0);
@@ -206,10 +222,10 @@
     const f = (v) => (v == null ? '—' : Math.round(v) + '%');
     return `<section class="hero"><div><h1>${L('لوحة المدير', 'HQ dashboard')}</h1><p>${L('كل الستورات بنظرة وحدة', 'Every store at a glance')} · ${M.fmt(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
       <div class="hs" style="grid-template-columns:repeat(5,auto)"><div><b>${stores.length}</b><small>${L('ستورات', 'Stores')}</small></div><div><b>${avg('att')}%</b><small>${L('الحضور', 'Attendance')}</small></div><div><b>${avg('miz')}%</b><small>${L('إنجاز ميزان', 'Mizan on time')}</small></div><div><b>${avg('aud')}</b><small>${L('متوسط الأوديت', 'Avg audit')}</small></div><div><b>${openAll}</b><small>${L('مشاكل مفتوحة', 'Open issues')}</small></div></div></section>
-      <div class="grid g3">${H.sort((a, b) => (a.h.score ?? 0) - (b.h.score ?? 0)).map(({ s, h }) => `<button class="sc" data-act="hqStore" data-st="${esc(s.code)}"><div style="display:flex;flex-direction:column;align-items:center;gap:4px">${M.ring(h.score)}</div><div class="b"><b>${esc(s.name)}</b><small class="ltr" style="text-align:start">${esc(s.code)}</small><small>${L('حضور', 'Att.')} ${f(h.att)} · ${L('ميزان', 'Mizan')} ${f(h.miz)} · ${L('أوديت', 'Audit')} ${h.aud ?? '—'} · ${L('مشاكل', 'Issues')} ${h.open}</small>${staleNote(s.code)}</div></button>`).join('')}</div>
+      <div class="grid g3">${H.sort((a, b) => (a.h.score ?? 0) - (b.h.score ?? 0)).map(({ s, h }) => `<button class="sc" data-act="hqStore" data-st="${esc(s.code)}"><div style="display:flex;flex-direction:column;align-items:center;gap:4px">${M.ring(h.score)}</div><div class="b"><b>${esc(s.name)}</b><small class="ltr" style="text-align:start">${esc(s.code)}</small><small>${L('حضور', 'Att.')} ${f(h.att)} · ${L('ميزان', 'Mizan')} ${f(h.miz)} · ${L('أوديت', 'Audit')} ${h.aud ?? '—'} · ${L('مشاكل', 'Issues')} ${h.open}</small>${staleNote(s.code)}${hoNote(s.code)}</div></button>`).join('')}</div>
       <p class="muted small" style="margin:-6px 0 0">${L('حلقة الصحة من 100: الحضور 35% · إنجاز ميزان في وقته 25% · الأوديت 20% · المشاكل 20%. أخضر 85 وفوق، أصفر 70 لين 84، أحمر تحت 70.', 'Health ring out of 100: attendance 35% · Mizan on time 25% · audit 20% · issues 20%. Green 85+, amber 70–84, red under 70.')}</p>
       <div class="card"><div class="card-h"><h2>${L('خريطة الحضور آخر 14 يوم', 'Attendance heatmap, last 14 days')}</h2></div><div style="overflow-x:auto">${heat}</div></div>
-      <div class="card"><div class="card-h"><h2>${L('جدول مقارنة', 'Comparison')}</h2></div><div class="scroll"><table><tr><th>${L('الستور', 'Store')}</th><th>${L('الصحة', 'Health')}</th><th>${L('الحضور', 'Attendance')}</th><th>${L('ميزان', 'Mizan')}</th><th>${L('الأوديت', 'Audit')}</th><th>${L('مشاكل مفتوحة', 'Open issues')}</th><th>${L('طلبات مفتوحة', 'Open requests')}</th></tr>${H.map(({ s, h }) => `<tr><td><button class="btn ghost sm" data-act="hqStore" data-st="${esc(s.code)}">${esc(s.name)}</button></td><td><b style="color:${h.score >= 85 ? 'var(--ok)' : h.score >= 70 ? 'var(--warn)' : 'var(--bad)'}">${h.score == null ? '—' : Math.round(h.score)}</b></td><td>${f(h.att)}</td><td>${f(h.miz)}</td><td>${h.aud ?? '—'}</td><td>${h.open}</td><td>${h.openReq}</td></tr>`).join('')}</table></div></div>
+      <div class="card"><div class="card-h"><h2>${L('جدول مقارنة', 'Comparison')}</h2></div><div class="scroll"><table><tr><th>${L('الستور', 'Store')}</th><th>${L('الصحة', 'Health')}</th><th>${L('الحضور', 'Attendance')}</th><th>${L('ميزان', 'Mizan')}</th><th>${L('الأوديت', 'Audit')}</th><th>${L('مشاكل مفتوحة', 'Open issues')}</th></tr>${H.map(({ s, h }) => `<tr><td><button class="btn ghost sm" data-act="hqStore" data-st="${esc(s.code)}">${esc(s.name)}</button></td><td><b style="color:${h.score >= 85 ? 'var(--ok)' : h.score >= 70 ? 'var(--warn)' : 'var(--bad)'}">${h.score == null ? '—' : Math.round(h.score)}</b></td><td>${f(h.att)}</td><td>${f(h.miz)}</td><td>${h.aud ?? '—'}</td><td>${h.open}</td></tr>`).join('')}</table></div></div>
       <div class="grid g2"><div class="card"><div class="card-h"><h2><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#2fb67c;margin-inline-end:6px"></span>${L('النبض المباشر', 'Live pulse')}</h2></div>${pulse.length ? `<div class="feed">${pulse.slice(0, 20).map((p) => `<div><b>${bdi(p.by)}</b> · ${KN[p.kind] || p.kind} <small>· ${esc(M.storeName(p.st))} · ${M.ago(p.at)}</small></div>`).join('')}</div>` : M.empty(L('أول ما يشتغل الفريق تطلع الحركات هنا', 'Team activity shows up here'))}</div>
       <div class="card"><div class="card-h"><h2>${L('الأحداث الجاية', 'Upcoming events')}</h2></div>${upcoming.length ? `<div class="list">${upcoming.map((e) => `<div class="it"><span class="pill ${e.sev === 'critical' ? 'bad' : e.sev === 'high' ? 'warn' : 'info'}">${M.fmt(e.date, { day: 'numeric', month: 'short' })}</span><div class="b"><b>${esc(e.title)}</b><small>${esc(e.sn)}</small></div></div>`).join('')}</div>` : M.empty(L('ما فيه أحداث', 'No events'))}</div></div>`;
   };
